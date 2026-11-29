@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import 'dotenv/config';
 import { DataSource } from 'typeorm';
 import * as argon2 from 'argon2';
+import { Address } from '../addresses/entities/address.entity';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { ProductCondition } from '../common/enums/product-condition.enum';
@@ -90,15 +91,38 @@ async function seed() {
     }),
   );
 
+  const address = await dataSource.getRepository(Address).save({
+    userId: buyer.id,
+    recipientName: 'Ben Buyer',
+    phone: '01712345678',
+    line1: 'House 12, Road 5',
+    line2: 'Dhanmondi',
+    city: 'Dhaka',
+    postalCode: '1205',
+    isDefault: true,
+  });
+
   const order = await dataSource.getRepository(Order).save({
     buyerId: buyer.id,
     shopId: shop.id,
     status: OrderStatus.DELIVERED,
+    itemsTotal: '4500.00',
+    deliveryFee: '60.00',
     total: '4560.00',
+    deliveredAt: new Date(),
+    shipping: {
+      recipientName: address.recipientName,
+      phone: address.phone,
+      line1: address.line1,
+      line2: address.line2,
+      city: address.city,
+      postalCode: address.postalCode,
+    },
   });
   await dataSource.getRepository(OrderItem).save({
     orderId: order.id,
     productId: chair.id,
+    productTitle: chair.title,
     quantity: 1,
     unitPrice: '4500.00',
   });

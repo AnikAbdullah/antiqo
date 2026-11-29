@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
@@ -12,6 +13,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { CheckoutDto } from './dto/checkout.dto';
 import { OrdersService } from './orders.service';
 
 @Controller('orders')
@@ -21,8 +23,8 @@ export class OrdersController {
   @Roles(UserRole.BUYER)
   @HttpCode(HttpStatus.CREATED)
   @Post('checkout')
-  checkout(@CurrentUser() current: AuthUser) {
-    return this.ordersService.checkout(current.userId);
+  checkout(@CurrentUser() current: AuthUser, @Body() dto: CheckoutDto) {
+    return this.ordersService.checkout(current.userId, dto);
   }
 
   @Roles(UserRole.BUYER)
@@ -38,6 +40,15 @@ export class OrdersController {
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.ordersService.getForBuyer(current.userId, id);
+  }
+
+  @Roles(UserRole.BUYER)
+  @Patch(':id/cancel')
+  cancel(
+    @CurrentUser() current: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.ordersService.cancelByBuyer(current.userId, id);
   }
 
   @Roles(UserRole.SELLER)

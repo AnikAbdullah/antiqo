@@ -11,6 +11,9 @@ import { OrderStatus } from '../../common/enums/order-status.enum';
 import { PaymentStatus } from '../../common/enums/payment-status.enum';
 import { Shop } from '../../shops/entities/shop.entity';
 import { User } from '../../users/entities/user.entity';
+import { ShippingAddress } from './shipping-address.embedded';
+
+export type CancelledBy = 'buyer' | 'seller';
 
 @Entity('orders')
 export class Order {
@@ -34,6 +37,12 @@ export class Order {
   @Column({ type: 'enum', enum: OrderStatus, default: OrderStatus.PENDING })
   status: OrderStatus;
 
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
+  itemsTotal: string;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
+  deliveryFee: string;
+
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   total: string;
 
@@ -43,6 +52,18 @@ export class Order {
     default: PaymentStatus.COD_PENDING,
   })
   paymentStatus: PaymentStatus;
+
+  @Column(() => ShippingAddress, { prefix: 'ship' })
+  shipping: ShippingAddress;
+
+  @Column({ type: 'timestamp', nullable: true })
+  deliveredAt: Date | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  cancelledAt: Date | null;
+
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  cancelledBy: CancelledBy | null;
 
   @CreateDateColumn()
   createdAt: Date;

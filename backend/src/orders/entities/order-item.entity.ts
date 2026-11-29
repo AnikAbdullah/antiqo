@@ -28,11 +28,17 @@ export class OrderItem {
   @JoinColumn({ name: 'productId' })
   product: Product;
 
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  productTitle: string | null;
+
   @Column({ type: 'int' })
   quantity: number;
 
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   unitPrice: string;
+
+  @Column({ type: 'int', nullable: true })
+  offerId: number | null;
 
   @CreateDateColumn()
   createdAt: Date;
