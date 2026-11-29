@@ -37,4 +37,10 @@ export class ReviewsController {
   moderate(@Param('id', ParseIntPipe) id: number) {
     return this.reviewsService.moderate(id);
   }
+
+  @Roles(UserRole.ADMIN)
+  @Patch(':id/restore')
+  restore(@Param('id', ParseIntPipe) id: number) {
+    return this.reviewsService.restore(id);
+  }
 }

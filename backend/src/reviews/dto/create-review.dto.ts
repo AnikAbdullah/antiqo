@@ -10,7 +10,7 @@ import {
 export class CreateReviewDto {
   @IsInt()
   @Min(1)
-  shopId: number;
+  orderId: number;
 
   @IsInt()
   @Min(1)

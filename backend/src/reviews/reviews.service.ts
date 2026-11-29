@@ -1,5 +1,6 @@
 import {
-  ForbiddenException,
+  BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,7 +8,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { Order } from '../orders/entities/order.entity';
-import { Shop } from '../shops/entities/shop.entity';
 import { Review } from './entities/review.entity';
 import { CreateReviewDto } from './dto/create-review.dto';
 
@@ -16,48 +16,69 @@ export class ReviewsService {
   constructor(
     @InjectRepository(Review)
     private readonly reviews: Repository<Review>,
-    @InjectRepository(Shop)
-    private readonly shops: Repository<Shop>,
     @InjectRepository(Order)
     private readonly orders: Repository<Order>,
   ) {}
 
   async create(buyerId: number, dto: CreateReviewDto) {
-    const shop = await this.shops.findOne({ where: { id: dto.shopId } });
-    if (!shop) {
-      throw new NotFoundException('Shop not found.');
-    }
-    const deliveredOrder = await this.orders.findOne({
-      where: { buyerId, shopId: dto.shopId, status: OrderStatus.DELIVERED },
+    const order = await this.orders.findOne({
+      where: { id: dto.orderId, buyerId },
     });
-    if (!deliveredOrder) {
-      throw new ForbiddenException(
-        'You can only review a shop after a delivered order.',
+    if (!order) {
+      throw new NotFoundException('Order not found.');
+    }
+    if (order.status !== OrderStatus.DELIVERED) {
+      throw new BadRequestException(
+        'You can review an order once it has been delivered.',
       );
     }
-    const review = this.reviews.create({
-      buyerId,
-      shopId: dto.shopId,
-      rating: dto.rating,
-      body: dto.body,
+    const existing = await this.reviews.findOne({
+      where: { orderId: order.id },
     });
-    return this.reviews.save(review);
+    if (existing) {
+      throw new ConflictException('You have already reviewed this order.');
+    }
+    return this.reviews.save(
+      this.reviews.create({
+        buyerId,
+        shopId: order.shopId,
+        orderId: order.id,
+        rating: dto.rating,
+        body: dto.body.trim(),
+      }),
+    );
   }
 
-  listByShop(shopId: number) {
-    return this.reviews.find({
+  async listByShop(shopId: number) {
+    const rows = await this.reviews.find({
       where: { shopId, visible: true },
       relations: { buyer: true },
       order: { createdAt: 'DESC' },
     });
+    return rows.map(({ buyer, ...review }) => ({
+      id: review.id,
+      shopId: review.shopId,
+      rating: review.rating,
+      body: review.body,
+      createdAt: review.createdAt,
+      buyer: { id: buyer.id, name: buyer.name },
+    }));
   }
 
-  async moderate(id: number) {
+  moderate(id: number) {
+    return this.setVisible(id, false);
+  }
+
+  restore(id: number) {
+    return this.setVisible(id, true);
+  }
+
+  private async setVisible(id: number, visible: boolean) {
     const review = await this.reviews.findOne({ where: { id } });
     if (!review) {
       throw new NotFoundException('Review not found.');
     }
-    review.visible = false;
+    review.visible = visible;
     return this.reviews.save(review);
   }
 }

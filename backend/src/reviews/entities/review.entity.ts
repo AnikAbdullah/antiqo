@@ -29,6 +29,9 @@ export class Review {
   @JoinColumn({ name: 'shopId' })
   shop: Shop;
 
+  @Column({ type: 'int', nullable: true, unique: true })
+  orderId: number | null;
+
   @Column({ type: 'int' })
   rating: number;
 
