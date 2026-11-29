@@ -25,7 +25,16 @@ export class UsersService {
   ) {}
 
   findByEmail(email: string) {
-    return this.users.findOne({ where: { email } });
+    return this.users
+      .createQueryBuilder('user')
+      .where('LOWER(user.email) = :email', {
+        email: email.trim().toLowerCase(),
+      })
+      .getOne();
+  }
+
+  findOptionalById(id: number) {
+    return this.users.findOne({ where: { id } });
   }
 
   async findById(id: number) {

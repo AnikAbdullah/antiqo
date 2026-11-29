@@ -1,4 +1,5 @@
 import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
+import { NormalizeEmail } from '../../common/utils/normalize-email';
 import { StrongPassword } from '../../common/validators/strong-password.decorator';
 
 export class RegisterDto {
@@ -7,6 +8,7 @@ export class RegisterDto {
   @MaxLength(80)
   name: string;
 
+  @NormalizeEmail()
   @IsEmail()
   email: string;
 
