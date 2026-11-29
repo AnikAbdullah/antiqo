@@ -7,7 +7,7 @@ Course: CSC4161 — Advanced Programming in Web Technology · Group 8, Section D
 ## Tech stack
 
 - **NestJS 11** + **TypeScript**
-- **PostgreSQL 18** via **TypeORM** (`synchronize` in dev)
+- **PostgreSQL 18** via **TypeORM**, with versioned **migrations** (no `synchronize`)
 - **Argon2id** password hashing, **JWT** auth (`@nestjs/jwt` + Passport)
 - **class-validator** DTOs behind a global `ValidationPipe`
 - **Swagger** at `/api/docs` with bearer auth
@@ -43,12 +43,13 @@ cp .env.example .env
 
 | Variable | Purpose |
 |---|---|
-| `NODE_ENV` | `development` enables TypeORM `synchronize` |
+| `NODE_ENV` | `development` or `production` |
 | `PORT` | HTTP port (default 3000) |
 | `DATABASE_URL` | `postgres://user:pass@localhost:5432/antiqo` |
 | `JWT_SECRET` | secret used to sign JWTs |
 | `JWT_EXPIRES_IN` | token lifetime, e.g. `1h` |
 | `DELIVERY_FEE` | default delivery fee (admin can override at runtime) |
+| `RETURN_WINDOW_DAYS` | days after delivery a buyer can request a return (default 7) |
 | `MAIL_HOST` / `MAIL_PORT` / `MAIL_USER` / `MAIL_PASS` | Mailtrap SMTP (optional — email is best-effort) |
 
 Email is optional: if the mail variables are unset or invalid, the app logs a warning and keeps working.
@@ -59,7 +60,28 @@ Email is optional: if the mail variables are unset or invalid, the app logs a wa
 npm run start:dev
 ```
 
-The API listens on `http://localhost:3000`. Tables are created automatically in dev.
+The API listens on `http://localhost:3000`. On startup it applies any pending database migrations, so an empty database gets the full schema on the first run.
+
+### Database migrations
+
+The schema is defined by the migrations in `src/database/migrations`, not by TypeORM `synchronize`. Indexes, unique constraints and `CHECK` constraints (non-negative stock and prices, ratings 1–5, one shop per seller, one return and one review per order, one cart line per product) live in the database itself.
+
+| Command | What it does |
+|---|---|
+| `npm run migration:run` | apply pending migrations |
+| `npm run migration:revert` | undo the last migration |
+| `npm run migration:show` | list migrations and whether they have run |
+| `npm run migration:generate -- src/database/migrations/AddSomething` | after changing an entity, generate a migration from the difference |
+| `npm run migration:check` | fail if the entities and the database schema have drifted apart |
+
+### Reset the database
+
+| Command | What it does |
+|---|---|
+| `npm run db:fresh` | drop every table and rebuild the empty schema |
+| `npm run db:reset` | `db:fresh`, then load the demo data |
+
+Both delete all data in the database named by `DATABASE_URL`.
 
 ## 5. Seed demo data
 
@@ -126,7 +148,9 @@ A new account starts as a buyer; applying for a shop and being approved by an ad
 | `npm run start:dev` | run in watch mode |
 | `npm run build` | compile to `dist/` |
 | `npm run start:prod` | run the compiled build |
-| `npm run seed` | load demo data |
+| `npm run seed` | apply migrations, then load demo data |
+| `npm run migration:run` / `migration:revert` | apply or undo migrations |
+| `npm run db:reset` | rebuild the database and load demo data (deletes all data) |
 | `npm run lint` | lint and autofix |
 
 ## Project layout
@@ -139,5 +163,5 @@ src/
   wishlists/ reviews/ reports/ returns/   trust & post-sale
   mail/ settings/                admin & infrastructure
   common/                        enums, guards, decorators, interceptors, filters
-  database/                      data source + seed
+  database/                      data source, migrations, seed
 ```
