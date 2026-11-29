@@ -1,6 +1,7 @@
 import {
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryColumn,
@@ -9,6 +10,7 @@ import { Product } from '../../products/entities/product.entity';
 import { User } from '../../users/entities/user.entity';
 
 @Entity('wishlists')
+@Index('IDX_wishlists_product', ['productId'])
 export class Wishlist {
   @PrimaryColumn()
   userId: number;

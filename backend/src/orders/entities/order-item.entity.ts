@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -10,6 +12,9 @@ import { Product } from '../../products/entities/product.entity';
 import { Order } from './order.entity';
 
 @Entity('order_items')
+@Index('IDX_order_items_order', ['orderId'])
+@Index('IDX_order_items_product', ['productId'])
+@Check('CHK_order_items_quantity', '"quantity" > 0')
 export class OrderItem {
   @PrimaryGeneratedColumn()
   id: number;

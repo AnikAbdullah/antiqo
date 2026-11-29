@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -10,6 +11,7 @@ import {
 import { User } from '../../users/entities/user.entity';
 
 @Entity('addresses')
+@Index('IDX_addresses_user', ['userId'])
 export class Address {
   @PrimaryGeneratedColumn()
   id: number;

@@ -5,12 +5,14 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Unique,
   UpdateDateColumn,
 } from 'typeorm';
 import { ApprovalStatus } from '../../common/enums/approval-status.enum';
 import { User } from '../../users/entities/user.entity';
 
 @Entity('shops')
+@Unique('UQ_shops_seller', ['sellerId'])
 export class Shop {
   @PrimaryGeneratedColumn()
   id: number;

@@ -1,16 +1,20 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Unique,
   UpdateDateColumn,
 } from 'typeorm';
 import { ReturnStatus } from '../../common/enums/return-status.enum';
 import { Order } from '../../orders/entities/order.entity';
 
 @Entity('returns')
+@Unique('UQ_returns_order', ['orderId'])
+@Check('CHK_returns_refund', '"refundAmount" IS NULL OR "refundAmount" >= 0')
 export class Return {
   @PrimaryGeneratedColumn()
   id: number;

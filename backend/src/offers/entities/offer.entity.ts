@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -12,6 +14,10 @@ import { Product } from '../../products/entities/product.entity';
 import { User } from '../../users/entities/user.entity';
 
 @Entity('offers')
+@Index('IDX_offers_buyer_status', ['buyerId', 'status'])
+@Index('IDX_offers_product_status', ['productId', 'status'])
+@Check('CHK_offers_quantity', '"quantity" > 0')
+@Check('CHK_offers_price', '"price" > 0')
 export class Offer {
   @PrimaryGeneratedColumn()
   id: number;

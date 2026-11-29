@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -9,6 +10,7 @@ import {
 import { Product } from './product.entity';
 
 @Entity('product_images')
+@Index('IDX_product_images_product', ['productId'])
 export class ProductImage {
   @PrimaryGeneratedColumn()
   id: number;

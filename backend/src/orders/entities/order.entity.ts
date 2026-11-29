@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -16,6 +18,9 @@ import { ShippingAddress } from './shipping-address.embedded';
 export type CancelledBy = 'buyer' | 'seller';
 
 @Entity('orders')
+@Index('IDX_orders_buyer_created', ['buyerId', 'createdAt'])
+@Index('IDX_orders_shop_status', ['shopId', 'status'])
+@Check('CHK_orders_total', '"total" >= 0')
 export class Order {
   @PrimaryGeneratedColumn()
   id: number;

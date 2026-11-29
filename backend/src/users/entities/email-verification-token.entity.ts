@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -9,6 +10,7 @@ import {
 import { User } from './user.entity';
 
 @Entity('email_verification_tokens')
+@Index('IDX_email_verification_tokens_user', ['userId'])
 export class EmailVerificationToken {
   @PrimaryGeneratedColumn()
   id: number;

@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -9,6 +10,7 @@ import {
 import { User } from '../../users/entities/user.entity';
 
 @Entity('password_reset_tokens')
+@Index('IDX_password_reset_tokens_user', ['userId'])
 export class PasswordResetToken {
   @PrimaryGeneratedColumn()
   id: number;

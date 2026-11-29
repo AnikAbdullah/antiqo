@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -13,6 +15,11 @@ import { ProductStatus } from '../../common/enums/product-status.enum';
 import { Shop } from '../../shops/entities/shop.entity';
 
 @Entity('products')
+@Index('IDX_products_shop', ['shopId'])
+@Index('IDX_products_category', ['categoryId'])
+@Index('IDX_products_status_created', ['status', 'createdAt'])
+@Check('CHK_products_stock', '"stock" >= 0')
+@Check('CHK_products_price', '"price" >= 0')
 export class Product {
   @PrimaryGeneratedColumn()
   id: number;

@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -11,6 +13,9 @@ import { Shop } from '../../shops/entities/shop.entity';
 import { User } from '../../users/entities/user.entity';
 
 @Entity('reviews')
+@Index('IDX_reviews_shop_visible', ['shopId', 'visible'])
+@Index('IDX_reviews_buyer', ['buyerId'])
+@Check('CHK_reviews_rating', '"rating" BETWEEN 1 AND 5')
 export class Review {
   @PrimaryGeneratedColumn()
   id: number;
