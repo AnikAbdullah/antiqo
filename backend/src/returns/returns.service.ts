@@ -5,11 +5,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { PaymentStatus } from '../common/enums/payment-status.enum';
 import { ReturnStatus } from '../common/enums/return-status.enum';
+import { fromPaisa, toPaisa } from '../common/utils/money.util';
 import { MailService } from '../mail/mail.service';
 import { Order } from '../orders/entities/order.entity';
 import { OrderItem } from '../orders/entities/order-item.entity';
@@ -20,21 +22,25 @@ import { CreateReturnDto } from './dto/create-return.dto';
 import { InspectReturnDto } from './dto/inspect-return.dto';
 import { RecordRefundDto } from './dto/record-refund.dto';
 
+const DAY_MS = 1000 * 60 * 60 * 24;
+
 @Injectable()
 export class ReturnsService {
+  private readonly windowDays: number;
+
   constructor(
     @InjectRepository(Return)
     private readonly returns: Repository<Return>,
     @InjectRepository(Order)
     private readonly orders: Repository<Order>,
-    @InjectRepository(OrderItem)
-    private readonly orderItems: Repository<OrderItem>,
-    @InjectRepository(Product)
-    private readonly products: Repository<Product>,
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    private readonly dataSource: DataSource,
     private readonly mail: MailService,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.windowDays = Number(config.get<string>('RETURN_WINDOW_DAYS') ?? '7');
+  }
 
   findAll() {
     return this.returns.find({
@@ -54,6 +60,12 @@ export class ReturnsService {
     if (order.status !== OrderStatus.DELIVERED) {
       throw new BadRequestException('You can only return a delivered order.');
     }
+    const deliveredAt = order.deliveredAt ?? order.updatedAt;
+    if (Date.now() > deliveredAt.getTime() + this.windowDays * DAY_MS) {
+      throw new BadRequestException(
+        `The return window (${this.windowDays} days after delivery) has closed.`,
+      );
+    }
     const existing = await this.returns.findOne({
       where: { orderId: dto.orderId },
     });
@@ -62,8 +74,9 @@ export class ReturnsService {
         'A return has already been requested for this order.',
       );
     }
-    const request = this.returns.create({ orderId: dto.orderId });
-    return this.returns.save(request);
+    return this.returns.save(
+      this.returns.create({ orderId: dto.orderId, reason: dto.reason.trim() }),
+    );
   }
 
   async inspect(id: number, dto: InspectReturnDto) {
@@ -84,42 +97,64 @@ export class ReturnsService {
   }
 
   async recordRefund(id: number, dto: RecordRefundDto) {
-    const record = await this.returns.findOne({ where: { id } });
-    if (!record) {
-      throw new NotFoundException('Return not found.');
-    }
-    if (record.status !== ReturnStatus.INSPECTED) {
-      throw new BadRequestException('Refund requires an inspected return.');
-    }
-    const order = await this.orders.findOne({ where: { id: record.orderId } });
-    if (!order) {
-      throw new NotFoundException('Order not found.');
-    }
-    if (order.paymentStatus !== PaymentStatus.COD_COLLECTED) {
-      throw new BadRequestException(
-        'Refund requires COD to be collected first.',
-      );
-    }
-    if (record.resaleFit) {
-      const items = await this.orderItems.find({
-        where: { orderId: order.id },
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const record = await manager.findOne(Return, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
       });
-      for (const item of items) {
-        const product = await this.products.findOne({
-          where: { id: item.productId },
+      if (!record) {
+        throw new NotFoundException('Return not found.');
+      }
+      if (record.status !== ReturnStatus.INSPECTED) {
+        throw new BadRequestException('Refund requires an inspected return.');
+      }
+      const order = await manager.findOne(Order, {
+        where: { id: record.orderId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!order) {
+        throw new NotFoundException('Order not found.');
+      }
+      if (order.paymentStatus !== PaymentStatus.COD_COLLECTED) {
+        throw new BadRequestException(
+          'Refund requires COD to be collected first.',
+        );
+      }
+      const refundPaisa = toPaisa(dto.amount);
+      const paidPaisa = toPaisa(order.total);
+      if (refundPaisa <= 0) {
+        throw new BadRequestException('A refund must be more than zero.');
+      }
+      if (refundPaisa > paidPaisa) {
+        throw new BadRequestException(
+          `A refund cannot exceed the amount paid (${order.total}).`,
+        );
+      }
+
+      if (record.resaleFit) {
+        const items = await manager.find(OrderItem, {
+          where: { orderId: order.id },
+          order: { productId: 'ASC' },
         });
-        if (product) {
-          product.stock += item.quantity;
-          await this.products.save(product);
+        for (const item of items) {
+          const product = await manager.findOne(Product, {
+            where: { id: item.productId },
+            lock: { mode: 'pessimistic_write' },
+          });
+          if (product) {
+            product.stock += item.quantity;
+            await manager.save(product);
+          }
         }
       }
-    }
 
-    record.refundAmount = dto.amount.toFixed(2);
-    record.status = ReturnStatus.REFUNDED;
-    order.paymentStatus = PaymentStatus.REFUNDED;
-    await this.orders.save(order);
-    const saved = await this.returns.save(record);
+      record.refundAmount = fromPaisa(refundPaisa);
+      record.status = ReturnStatus.REFUNDED;
+      order.paymentStatus = PaymentStatus.REFUNDED;
+      await manager.save(order);
+      return manager.save(record);
+    });
+
     await this.notifyBuyer(saved.orderId, saved.id, saved.status);
     return saved;
   }

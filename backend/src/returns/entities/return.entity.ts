@@ -25,6 +25,9 @@ export class Return {
   @Column({ type: 'enum', enum: ReturnStatus, default: ReturnStatus.REQUESTED })
   status: ReturnStatus;
 
+  @Column({ type: 'text', nullable: true })
+  reason: string | null;
+
   @Column({ type: 'boolean', nullable: true })
   resaleFit: boolean | null;
 
