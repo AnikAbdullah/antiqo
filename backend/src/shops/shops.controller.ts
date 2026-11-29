@@ -14,6 +14,8 @@ import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { ShopsService } from './shops.service';
 import { CreateShopDto } from './dto/create-shop.dto';
+import { RejectShopDto } from './dto/reject-shop.dto';
+import { UpdateShopDto } from './dto/update-shop.dto';
 
 @Controller('shops')
 export class ShopsController {
@@ -29,6 +31,11 @@ export class ShopsController {
     return this.shopsService.getOwn(current.userId);
   }
 
+  @Patch('me')
+  updateOwn(@CurrentUser() current: AuthUser, @Body() dto: UpdateShopDto) {
+    return this.shopsService.updateOwn(current.userId, dto);
+  }
+
   @Roles(UserRole.ADMIN)
   @Patch(':id/approve')
   approve(@Param('id', ParseIntPipe) id: number) {
@@ -37,8 +44,8 @@ export class ShopsController {
 
   @Roles(UserRole.ADMIN)
   @Patch(':id/reject')
-  reject(@Param('id', ParseIntPipe) id: number) {
-    return this.shopsService.reject(id);
+  reject(@Param('id', ParseIntPipe) id: number, @Body() dto: RejectShopDto) {
+    return this.shopsService.reject(id, dto.reason);
   }
 
   @Public()
