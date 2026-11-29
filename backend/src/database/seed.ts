@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import 'dotenv/config';
-import { DataSource } from 'typeorm';
 import * as argon2 from 'argon2';
 import { Address } from '../addresses/entities/address.entity';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
@@ -13,15 +12,11 @@ import { Order } from '../orders/entities/order.entity';
 import { Product } from '../products/entities/product.entity';
 import { Shop } from '../shops/entities/shop.entity';
 import { User } from '../users/entities/user.entity';
+import dataSource from './data-source';
 
 async function seed() {
-  const dataSource = new DataSource({
-    type: 'postgres',
-    url: process.env.DATABASE_URL,
-    entities: [__dirname + '/../**/*.entity.{ts,js}'],
-    synchronize: true,
-  });
   await dataSource.initialize();
+  await dataSource.runMigrations();
 
   const users = dataSource.getRepository(User);
   const already = await users.findOne({

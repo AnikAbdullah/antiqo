@@ -24,6 +24,8 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { validateEnv } from './config/env.validation';
 import { UsersModule } from './users/users.module';
 
+const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
@@ -33,7 +35,9 @@ import { UsersModule } from './users/users.module';
         type: 'postgres',
         url: config.get<string>('DATABASE_URL'),
         autoLoadEntities: true,
-        synchronize: config.get<string>('NODE_ENV') !== 'production',
+        synchronize: false,
+        migrations: [`${__dirname}/database/migrations/*.${migrationExt}`],
+        migrationsRun: true,
       }),
     }),
     UsersModule,
