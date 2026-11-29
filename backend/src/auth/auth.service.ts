@@ -2,6 +2,7 @@ import { createToken } from '../common/utils/token.util';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -9,6 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as argon2 from 'argon2';
+import { UserStatus } from '../common/enums/user-status.enum';
 import { JwtPayload } from '../common/interfaces/jwt-payload.interface';
 import { MailService } from '../mail/mail.service';
 import { User } from '../users/entities/user.entity';
@@ -55,6 +57,9 @@ export class AuthService {
     const passwordOk = await argon2.verify(user.passwordHash, dto.password);
     if (!passwordOk) {
       throw new UnauthorizedException('Email or password is wrong.');
+    }
+    if (user.status === UserStatus.SUSPENDED) {
+      throw new ForbiddenException('This account is suspended.');
     }
 
     return this.buildResponse(user);

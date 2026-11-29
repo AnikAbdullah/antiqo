@@ -21,7 +21,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthUser> {
-    const user = await this.usersService.findById(payload.sub);
+    const user = await this.usersService.findOptionalById(payload.sub);
+    if (!user) {
+      throw new UnauthorizedException('This account no longer exists.');
+    }
     if (user.status === UserStatus.SUSPENDED) {
       throw new UnauthorizedException('This account is suspended.');
     }
