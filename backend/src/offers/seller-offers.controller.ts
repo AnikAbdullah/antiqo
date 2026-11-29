@@ -1,0 +1,18 @@
+import { Controller, Get, Query } from '@nestjs/common';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import { UserRole } from '../common/enums/user-role.enum';
+import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { OffersService } from './offers.service';
+import { OffersQueryDto } from './dto/offers-query.dto';
+
+@Roles(UserRole.SELLER)
+@Controller('seller/offers')
+export class SellerOffersController {
+  constructor(private readonly offersService: OffersService) {}
+
+  @Get()
+  list(@CurrentUser() current: AuthUser, @Query() query: OffersQueryDto) {
+    return this.offersService.listForSeller(current.userId, query);
+  }
+}

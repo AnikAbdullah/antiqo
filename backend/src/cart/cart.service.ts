@@ -5,7 +5,10 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { OfferStatus } from '../common/enums/offer-status.enum';
 import { ProductStatus } from '../common/enums/product-status.enum';
+import { fromPaisa, toPaisa } from '../common/utils/money.util';
+import { Offer } from '../offers/entities/offer.entity';
 import { Product } from '../products/entities/product.entity';
 import { CartItem } from './entities/cart-item.entity';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
@@ -29,36 +32,45 @@ export class CartService {
     if (product.status !== ProductStatus.ACTIVE) {
       throw new BadRequestException('This product is not available.');
     }
-    const anyItem = await this.cartItems.findOne({
-      where: { buyerId },
-      relations: { product: true },
-    });
-    if (anyItem && anyItem.product.shopId !== product.shopId) {
-      throw new BadRequestException(
-        'Your cart can only hold items from one shop. Clear it first.',
-      );
-    }
+    await this.assertSingleShop(buyerId, product.shopId);
+
     const existing = await this.cartItems.findOne({
       where: { buyerId, productId: dto.productId },
+      relations: { offer: true },
     });
+    const quantity = (existing?.quantity ?? 0) + dto.quantity;
+    this.assertQuantity(product, quantity, existing?.offer ?? null);
+
     if (existing) {
-      existing.quantity += dto.quantity;
+      existing.quantity = quantity;
       return this.cartItems.save(existing);
     }
-    const item = this.cartItems.create({
-      buyerId,
-      productId: dto.productId,
-      quantity: dto.quantity,
-    });
-    return this.cartItems.save(item);
+    return this.cartItems.save(
+      this.cartItems.create({ buyerId, productId: dto.productId, quantity }),
+    );
   }
 
-  viewCart(buyerId: number) {
-    return this.cartItems.find({
+  async viewCart(buyerId: number) {
+    const items = await this.cartItems.find({
       where: { buyerId },
-      relations: { product: true },
+      relations: { product: true, offer: true },
       order: { createdAt: 'ASC' },
     });
+    let itemsPaisa = 0;
+    const lines = items.map((item) => {
+      const offerApplies = item.offer?.status === OfferStatus.ACCEPTED;
+      const unitPaisa = toPaisa(
+        offerApplies && item.offer ? item.offer.price : item.product.price,
+      );
+      const linePaisa = unitPaisa * item.quantity;
+      itemsPaisa += linePaisa;
+      return {
+        ...item,
+        unitPrice: fromPaisa(unitPaisa),
+        lineTotal: fromPaisa(linePaisa),
+      };
+    });
+    return { items: lines, itemsTotal: fromPaisa(itemsPaisa) };
   }
 
   async removeItem(buyerId: number, productId: number) {
@@ -75,11 +87,42 @@ export class CartService {
   async changeQuantity(buyerId: number, productId: number, quantity: number) {
     const item = await this.cartItems.findOne({
       where: { buyerId, productId },
+      relations: { product: true, offer: true },
     });
     if (!item) {
       throw new NotFoundException('This product is not in your cart.');
     }
+    this.assertQuantity(item.product, quantity, item.offer);
     item.quantity = quantity;
     return this.cartItems.save(item);
+  }
+
+  private async assertSingleShop(buyerId: number, shopId: number) {
+    const anyItem = await this.cartItems.findOne({
+      where: { buyerId },
+      relations: { product: true },
+    });
+    if (anyItem && anyItem.product.shopId !== shopId) {
+      throw new BadRequestException(
+        'Your cart can only hold items from one shop. Clear it first.',
+      );
+    }
+  }
+
+  private assertQuantity(
+    product: Product,
+    quantity: number,
+    offer: Offer | null,
+  ) {
+    if (quantity > product.stock) {
+      throw new BadRequestException(
+        `Only ${product.stock} of "${product.title}" in stock.`,
+      );
+    }
+    if (offer && quantity > offer.quantity) {
+      throw new BadRequestException(
+        `Your offer covers at most ${offer.quantity} unit(s).`,
+      );
+    }
   }
 }

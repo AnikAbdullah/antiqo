@@ -7,6 +7,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Offer } from '../../offers/entities/offer.entity';
 import { Product } from '../../products/entities/product.entity';
 import { User } from '../../users/entities/user.entity';
 
@@ -31,6 +32,13 @@ export class CartItem {
 
   @Column({ type: 'int', default: 1 })
   quantity: number;
+
+  @Column({ type: 'int', nullable: true })
+  offerId: number | null;
+
+  @ManyToOne(() => Offer, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'offerId' })
+  offer: Offer | null;
 
   @CreateDateColumn()
   createdAt: Date;

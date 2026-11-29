@@ -1,16 +1,26 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { FindOptionsWhere, In, LessThan, Repository } from 'typeorm';
+import { CartItem } from '../cart/entities/cart-item.entity';
+import { pageWindow } from '../common/dto/pagination-query.dto';
 import { OfferStatus } from '../common/enums/offer-status.enum';
+import { ProductStatus } from '../common/enums/product-status.enum';
+import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
+import { fromPaisa, toPaisa } from '../common/utils/money.util';
 import { Product } from '../products/entities/product.entity';
 import { Shop } from '../shops/entities/shop.entity';
 import { Offer } from './entities/offer.entity';
+import { OffersQueryDto } from './dto/offers-query.dto';
 import { SubmitOfferDto } from './dto/submit-offer.dto';
+import { assertOfferUsable, isOfferExpired } from './offer-rules';
+
+const ACCEPTANCE_WINDOW_MS = 1000 * 60 * 60 * 48;
 
 @Injectable()
 export class OffersService {
@@ -21,22 +31,102 @@ export class OffersService {
     private readonly products: Repository<Product>,
     @InjectRepository(Shop)
     private readonly shops: Repository<Shop>,
+    @InjectRepository(CartItem)
+    private readonly cartItems: Repository<CartItem>,
   ) {}
 
   async submit(buyerId: number, dto: SubmitOfferDto) {
     const product = await this.products.findOne({
       where: { id: dto.productId },
+      relations: { shop: true },
     });
     if (!product) {
       throw new NotFoundException('Product not found.');
     }
-    const offer = this.offers.create({
-      buyerId,
-      productId: dto.productId,
-      quantity: dto.quantity,
-      price: dto.price.toFixed(2),
+    if (product.status !== ProductStatus.ACTIVE) {
+      throw new BadRequestException('This product is not available.');
+    }
+    if (product.shop.sellerId === buyerId) {
+      throw new BadRequestException(
+        'You cannot make an offer on your own product.',
+      );
+    }
+    if (dto.quantity > product.stock) {
+      throw new BadRequestException(
+        `Only ${product.stock} of "${product.title}" in stock.`,
+      );
+    }
+    const offered = toPaisa(dto.price);
+    const listPrice = toPaisa(product.price);
+    if (offered <= 0) {
+      throw new BadRequestException('An offer must be more than zero.');
+    }
+    if (offered >= listPrice) {
+      throw new BadRequestException(
+        `An offer must be below the list price of ${product.price}.`,
+      );
+    }
+    const open = await this.offers.findOne({
+      where: {
+        buyerId,
+        productId: product.id,
+        status: In([OfferStatus.PENDING, OfferStatus.ACCEPTED]),
+      },
     });
-    return this.offers.save(offer);
+    if (open && !isOfferExpired(open)) {
+      throw new ConflictException(
+        'You already have an open offer on this product.',
+      );
+    }
+
+    return this.offers.save(
+      this.offers.create({
+        buyerId,
+        productId: product.id,
+        quantity: dto.quantity,
+        price: fromPaisa(offered),
+      }),
+    );
+  }
+
+  async listMine(
+    buyerId: number,
+    query: OffersQueryDto,
+  ): Promise<PaginatedResult<Offer>> {
+    await this.expireStale({ buyerId });
+    const { page, limit, skip } = pageWindow(query);
+    const [items, total] = await this.offers.findAndCount({
+      where: { buyerId, ...(query.status ? { status: query.status } : {}) },
+      relations: { product: true },
+      order: { createdAt: 'DESC' },
+      skip,
+      take: limit,
+    });
+    return { items, total, page, limit };
+  }
+
+  async listForSeller(sellerId: number, query: OffersQueryDto) {
+    const shop = await this.shops.findOne({ where: { sellerId } });
+    if (!shop) {
+      throw new NotFoundException('You do not have a shop yet.');
+    }
+    await this.expireStale({ product: { shopId: shop.id } });
+    const { page, limit, skip } = pageWindow(query);
+    const [rows, total] = await this.offers.findAndCount({
+      where: {
+        product: { shopId: shop.id },
+        ...(query.status ? { status: query.status } : {}),
+      },
+      relations: { product: true, buyer: true },
+      order: { createdAt: 'DESC' },
+      skip,
+      take: limit,
+    });
+    const items = rows.map(({ buyer, ...offer }) => ({
+      ...offer,
+      buyer: { id: buyer.id, name: buyer.name },
+    }));
+    return { items, total, page, limit };
   }
 
   async accept(sellerId: number, id: number) {
@@ -45,30 +135,7 @@ export class OffersService {
       throw new BadRequestException('Only a pending offer can be accepted.');
     }
     offer.status = OfferStatus.ACCEPTED;
-    offer.expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 48);
-    return this.offers.save(offer);
-  }
-
-  async use(buyerId: number, id: number) {
-    const offer = await this.offers.findOne({ where: { id } });
-    if (!offer) {
-      throw new NotFoundException('Offer not found.');
-    }
-    if (offer.buyerId !== buyerId) {
-      throw new ForbiddenException('This offer is not yours.');
-    }
-    if (offer.status === OfferStatus.USED) {
-      throw new BadRequestException('This offer has already been used.');
-    }
-    if (offer.status !== OfferStatus.ACCEPTED) {
-      throw new BadRequestException('Only an accepted offer can be used.');
-    }
-    if (offer.expiresAt && offer.expiresAt.getTime() < Date.now()) {
-      offer.status = OfferStatus.EXPIRED;
-      await this.offers.save(offer);
-      throw new BadRequestException('This offer has expired.');
-    }
-    offer.status = OfferStatus.USED;
+    offer.expiresAt = new Date(Date.now() + ACCEPTANCE_WINDOW_MS);
     return this.offers.save(offer);
   }
 
@@ -79,6 +146,75 @@ export class OffersService {
     }
     offer.status = OfferStatus.REJECTED;
     return this.offers.save(offer);
+  }
+
+  async applyToCart(buyerId: number, id: number) {
+    const offer = await this.offers.findOne({
+      where: { id },
+      relations: { product: true },
+    });
+    if (offer?.status === OfferStatus.ACCEPTED && isOfferExpired(offer)) {
+      offer.status = OfferStatus.EXPIRED;
+      await this.offers.save(offer);
+    }
+    assertOfferUsable(
+      offer,
+      buyerId,
+      offer?.productId ?? 0,
+      offer?.quantity ?? 0,
+    );
+
+    const product = offer.product;
+    if (product.status !== ProductStatus.ACTIVE) {
+      throw new BadRequestException('This product is not available.');
+    }
+    if (offer.quantity > product.stock) {
+      throw new BadRequestException(
+        `Only ${product.stock} of "${product.title}" in stock.`,
+      );
+    }
+    const anyItem = await this.cartItems.findOne({
+      where: { buyerId },
+      relations: { product: true },
+    });
+    if (anyItem && anyItem.product.shopId !== product.shopId) {
+      throw new BadRequestException(
+        'Your cart can only hold items from one shop. Clear it first.',
+      );
+    }
+
+    const line =
+      (await this.cartItems.findOne({
+        where: { buyerId, productId: product.id },
+      })) ?? this.cartItems.create({ buyerId, productId: product.id });
+    line.quantity = offer.quantity;
+    line.offerId = offer.id;
+    const saved = await this.cartItems.save(line);
+    return {
+      cartItemId: saved.id,
+      productId: product.id,
+      quantity: saved.quantity,
+      unitPrice: offer.price,
+      listPrice: product.price,
+      offerExpiresAt: offer.expiresAt,
+    };
+  }
+
+  private async expireStale(scope: FindOptionsWhere<Offer>) {
+    const stale = await this.offers.find({
+      where: {
+        ...scope,
+        status: OfferStatus.ACCEPTED,
+        expiresAt: LessThan(new Date()),
+      },
+      select: { id: true },
+    });
+    if (stale.length > 0) {
+      await this.offers.update(
+        { id: In(stale.map((offer) => offer.id)) },
+        { status: OfferStatus.EXPIRED },
+      );
+    }
   }
 
   private async findSellerOffer(sellerId: number, id: number) {
