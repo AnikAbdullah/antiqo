@@ -26,7 +26,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const body = exception.getResponse();
       if (typeof body === 'string') {
         message = body;
-      } else if (typeof body === 'object' && body !== null && 'message' in body) {
+      } else if (
+        typeof body === 'object' &&
+        body !== null &&
+        'message' in body
+      ) {
         const bodyMessage = (body as { message?: string | string[] }).message;
         if (bodyMessage !== undefined) {
           message = bodyMessage;
@@ -37,6 +41,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (code === '23505') {
         status = HttpStatus.CONFLICT;
         message = 'That value is already taken.';
+      } else if (code === '23503') {
+        status = HttpStatus.CONFLICT;
+        message =
+          'This record is still used by other data and cannot be removed.';
       }
     }
 
