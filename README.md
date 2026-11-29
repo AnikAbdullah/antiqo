@@ -1,13 +1,53 @@
 # Antiqo
 
-Multi-vendor marketplace for vintage products — a NestJS + PostgreSQL REST API with JWT auth, COD checkout and Swagger docs. Frontend is added later.
+A multi-vendor marketplace for vintage products, built as a **NestJS + PostgreSQL REST API** with JWT auth, role-based access control, a transactional cash-on-delivery checkout, and Swagger docs.
 
 **Course:** CSC4161 — Advanced Programming in Web Technology · **Group 8, Section D**
 
+## Overview
+
+Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices, and check out with cash on delivery; sellers run approved shops and fulfil their own orders; and admins keep the marketplace in order. The backend is a fully documented REST API; the frontend is planned.
+
+## Tech stack
+
+- **NestJS 11** + **TypeScript**, **PostgreSQL 18** via **TypeORM** (`synchronize` in dev)
+- **JWT** auth with **Argon2id** password hashing and global role guards
+- **class-validator** DTOs, a consistent response envelope, and **Swagger** at `/api/docs`
+- **Nodemailer** (Gmail SMTP) for verification, reset, order and return emails
+
 ## Structure
 
-- `backend/` — the NestJS API (setup in `backend/README.md`)
-- `frontend/` — added later
+- `backend/` — the NestJS API. Full setup, scripts and endpoint guide in **[backend/README.md](backend/README.md)**.
+- `frontend/` — planned (not started yet).
+
+## Features
+
+- **Accounts & security** — register / login, email verification, password reset, profiles, and delivery addresses; strong-password rules and role-based access (buyer / seller / admin).
+- **Catalogue** — shops, categories, and products with image upload, search, filter and pagination; admin moderation (hide / restore). Uploaded images are served from `/uploads`.
+- **Commerce** — cart, a transactional COD checkout with per-row stock locking and rollback, the order lifecycle (confirm → ship → deliver → record COD), and single-use price offers.
+- **Trust & post-sale** — wishlists, purchase-verified reviews, listing reports, and returns with admin inspection and manual refunds (restocking resale-fit items).
+
+## Roles
+
+A new account is always a **buyer**. Applying for a shop and being **approved by an admin** promotes the owner to **seller**. The first **admin** is created once by promoting an existing account in the database — there is no public admin signup, by design.
+
+## Quick start
+
+```bash
+cd backend
+npm install
+cp .env.example .env     # fill in DATABASE_URL, JWT_SECRET, and (optional) mail settings
+npm run start:dev        # API on http://localhost:3000
+npm run seed             # optional: demo accounts + sample shop, products and order
+```
+
+- **API docs (Swagger):** http://localhost:3000/api/docs — `POST /auth/login`, then **Authorize** with the token.
+- **Health check:** http://localhost:3000/health (no token).
+- **Seeded logins** (password `Password123`): `admin@antiqo.test`, `seller@antiqo.test`, `buyer@antiqo.test`.
+
+Every response uses the envelope `{ success, message, data, meta }`; paginated lists put `{ total, page, limit }` in `meta`.
+
+See **[backend/README.md](backend/README.md)** for the full environment reference, scripts, key flows, and how to verify each project requirement.
 
 ## Team
 
@@ -17,14 +57,3 @@ Multi-vendor marketplace for vintage products — a NestJS + PostgreSQL REST API
 | Md. Rezaul Islam | Catalogue |
 | Golam Iffat Rahman Farah | Commerce |
 | Sadia Aniqua | Trust & post-sale |
-
-## Getting started (backend)
-
-```bash
-cd backend
-npm install
-cp .env.example .env     # then fill in the values
-npm run start:dev
-```
-
-API docs will be available at `http://localhost:3000/api/docs`.
