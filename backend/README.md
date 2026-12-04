@@ -1,6 +1,6 @@
 # Antiqo API
 
-Backend for **Antiqo**, a multi-vendor marketplace for vintage products. REST API built with NestJS and PostgreSQL: JWT auth, role-based access, a transactional cash-on-delivery checkout, and Swagger docs.
+Backend for **Antiqo**, a multi-vendor marketplace for vintage products. REST API built with NestJS and PostgreSQL: JWT auth with rotating refresh tokens, role-based access, a transactional cash-on-delivery checkout, an audit log, and Swagger docs.
 
 Course: CSC4161 — Advanced Programming in Web Technology · Group 8, Section D.
 
@@ -8,14 +8,16 @@ Course: CSC4161 — Advanced Programming in Web Technology · Group 8, Section D
 
 - **NestJS 11** + **TypeScript**
 - **PostgreSQL 18** via **TypeORM**, with versioned **migrations** (no `synchronize`)
-- **Argon2id** password hashing, **JWT** auth (`@nestjs/jwt` + Passport)
-- **class-validator** DTOs behind a global `ValidationPipe`
+- **Argon2id** password hashing, short-lived **JWT** access tokens plus rotating refresh tokens (`@nestjs/jwt` + Passport)
+- **helmet**, a CORS allow-list, body size limits and **@nestjs/throttler** rate limiting
+- **sharp** for re-encoding uploaded images
+- **class-validator** DTOs behind a global `ValidationPipe`, and a validated environment schema
 - **Swagger** at `/api/docs` with bearer auth
-- **Nodemailer** (Mailtrap) for transactional email
+- **Nodemailer** for transactional email (Gmail SMTP, or Mailpit locally)
 
 ## Prerequisites
 
-- Node.js 18+ and npm
+- Node.js 24 and npm
 - PostgreSQL 18 running locally on port 5432
 
 ## 1. Install
@@ -46,13 +48,21 @@ cp .env.example .env
 | `NODE_ENV` | `development` or `production` |
 | `PORT` | HTTP port (default 3000) |
 | `DATABASE_URL` | `postgres://user:pass@localhost:5432/antiqo` |
-| `JWT_SECRET` | secret used to sign JWTs |
-| `JWT_EXPIRES_IN` | token lifetime, e.g. `1h` |
+| `APP_URL` | public URL used in email links (default `http://localhost:3000`) |
+| `CORS_ORIGINS` | comma-separated browser origins allowed to call the API (default `http://localhost:3000,http://localhost:5173`) |
+| `JWT_SECRET` | secret used to sign access tokens; 16+ characters, 32+ in production |
+| `JWT_EXPIRES_IN` | access token lifetime, e.g. `15m` |
+| `REFRESH_TOKEN_TTL_DAYS` | refresh token lifetime in days (default 7) |
+| `REQUIRE_VERIFIED_EMAIL` | `true` (default) blocks checkout and shop applications until the email is verified |
+| `THROTTLE_LIMIT` | requests per minute per client on normal routes (default 120) |
+| `AUTH_THROTTLE_LIMIT` | requests per minute per client on login, register, refresh, password and verification routes (default 10) |
 | `DELIVERY_FEE` | default delivery fee (admin can override at runtime) |
 | `RETURN_WINDOW_DAYS` | days after delivery a buyer can request a return (default 7) |
-| `MAIL_HOST` / `MAIL_PORT` / `MAIL_USER` / `MAIL_PASS` | Mailtrap SMTP (optional — email is best-effort) |
+| `MAIL_HOST` / `MAIL_PORT` / `MAIL_SECURE` / `MAIL_USER` / `MAIL_PASS` / `MAIL_FROM` | SMTP settings (optional — email is best-effort) |
 
-Email is optional: if the mail variables are unset or invalid, the app logs a warning and keeps working.
+Every variable is checked at startup; a missing or malformed value stops the app with a list of what is wrong.
+
+Email is optional: if the mail variables are unset or invalid, the app logs a warning and keeps working. To read verification and reset emails locally without a real inbox, run Mailpit (`docker compose up -d mailpit` from the repository root) and set `MAIL_HOST=localhost`, `MAIL_PORT=1025`, any `MAIL_USER`/`MAIL_PASS`; the inbox is at http://localhost:8025.
 
 ## 4. Run
 
@@ -97,14 +107,24 @@ Creates demo accounts (password `Password123` for all), an approved shop, two pr
 | Seller | `seller@antiqo.test` |
 | Buyer | `buyer@antiqo.test` |
 
-The seed is safe to re-run (it skips if the admin already exists).
+The seeded accounts are already email-verified. The seed is safe to re-run (it skips if the admin already exists).
+
+## Create the first admin
+
+Admins cannot sign up through the API. Create the first one from the command line:
+
+```bash
+npm run create-admin -- --email you@example.com --name "Your Name"
+```
+
+It asks for the password (or reads `ADMIN_PASSWORD`), applies the same strong-password rule as the API, and creates a verified admin. If the email already belongs to an account, that account is promoted to admin instead. Inside Docker use `docker compose exec -e ADMIN_PASSWORD=... api npm run create-admin:prod -- --email ...`.
 
 ## API docs
 
 Swagger UI: **http://localhost:3000/api/docs**
 
-1. `POST /auth/login` with a seeded account to get a token.
-2. Click **Authorize**, paste the token, and call any protected endpoint.
+1. `POST /auth/login` with a seeded account to get an `accessToken` and a `refreshToken`.
+2. Click **Authorize**, paste the access token, and call any protected endpoint.
 
 Every response uses a consistent envelope:
 
@@ -112,7 +132,7 @@ Every response uses a consistent envelope:
 { "success": true, "message": "OK", "data": <payload>, "meta": null }
 ```
 
-Paginated lists put the rows in `data` and `{ total, page, limit }` in `meta`. Errors return `{ "success": false, "statusCode": ..., "message": ... }`.
+Paginated lists put the rows in `data` and `{ total, page, limit }` in `meta`. Errors return `{ "success": false, "statusCode": ..., "message": ... }`. Every response carries an `X-Request-Id` header that also appears in the audit log.
 
 A public **`GET /health`** endpoint returns `{ status, uptime, timestamp }` for uptime checks and needs no token.
 
@@ -124,9 +144,21 @@ A public **`GET /health`** endpoint returns `{ status, uptime, timestamp }` for 
 
 A new account starts as a buyer; applying for a shop and being approved by an admin promotes it to seller.
 
+## Security
+
+- **Sessions:** login and register return a 15-minute access token and a refresh token. `POST /auth/refresh` swaps the refresh token for a new pair; each refresh token works once, and presenting an already-used one revokes every token from that login (a stolen token is useless once either side refreshes). `POST /auth/logout` ends one session, `POST /auth/logout-all` ends all of them.
+- **Revocation:** access tokens carry a token version. Changing the password (`PATCH /users/me/password`), resetting it, being suspended, or logging out everywhere bumps the version, so older tokens stop working at once.
+- **One-time tokens:** password-reset, email-verification and refresh tokens are stored only as SHA-256 hashes, are single use, and requesting a new one cancels the old one.
+- **Account rules:** emails are case-insensitive, suspended accounts cannot log in, and checkout or applying for a shop needs a verified email.
+- **Rate limits:** 120 requests a minute per client in general and 10 a minute on login, register, refresh and the password/verification routes. Over the limit the API answers `429` with a `Retry-After` header.
+- **HTTP hardening:** helmet security headers, a CORS allow-list, and a 100 KB limit on JSON bodies.
+- **Uploads:** product images must be JPEG, PNG or WebP up to 5 MB. The real type is checked by decoding the file, and every image is re-encoded to WebP (max 1600 px, plus a 400 px thumbnail) under a random name, which strips EXIF/GPS data. Up to 8 images per product; `DELETE /products/:id/images/:imageId` removes one.
+- **Audit log:** every create, update and delete request is written to the `audit_logs` table with the actor, route, target id, status, request id and the request body (passwords and tokens masked). Admins read it at `GET /admin/audit-logs` (filters: `actorId`, `action`, `success`, `from`, `to`).
+
 ## Key flows
 
-- **Seller onboarding:** `POST /shops/apply` → admin `PATCH /shops/:id/approve` (promotes the owner to seller) → the seller can create products.
+- **Email verification:** `POST /users/me/email/verify-request` emails a link → `POST /users/email/verify` with the token from it.
+- **Seller onboarding:** verify email → `POST /shops/apply` → admin `PATCH /shops/:id/approve` (promotes the owner to seller) → the seller can create products straight away (roles are read fresh on every request).
 - **Checkout (transactional):** `POST /orders/checkout` builds the order from the cart inside a `QueryRunner` transaction, locks each product row, decrements stock, and rolls the whole thing back with `409` if any item is short — no order, no stock change.
 - **Order lifecycle:** `confirm` → `ship` → `deliver` → `record-cod`.
 - **Returns:** buyer `POST /returns` on a delivered order → admin `inspect` → admin `refund` (requires COD collected + inspection); a resale-fit return restocks once.
@@ -149,6 +181,7 @@ A new account starts as a buyer; applying for a shop and being approved by an ad
 | `npm run build` | compile to `dist/` |
 | `npm run start:prod` | run the compiled build |
 | `npm run seed` | apply migrations, then load demo data |
+| `npm run create-admin -- --email ...` | create the first admin, or promote an existing account |
 | `npm run migration:run` / `migration:revert` | apply or undo migrations |
 | `npm run db:reset` | rebuild the database and load demo data (deletes all data) |
 | `npm run lint` | lint and autofix |
@@ -172,7 +205,7 @@ src/
   shops/ products/ categories/   catalogue
   cart/ orders/ offers/          commerce
   wishlists/ reviews/ reports/ returns/   trust & post-sale
-  mail/ settings/                admin & infrastructure
-  common/                        enums, guards, decorators, interceptors, filters
-  database/                      data source, migrations, seed
+  mail/ settings/ audit/         admin & infrastructure
+  common/                        enums, guards, decorators, interceptors, filters, middleware
+  database/                      data source, migrations, seed, create-admin
 ```

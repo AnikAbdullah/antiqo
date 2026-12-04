@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/AnikAbdullah/antiqo/actions/workflows/ci.yml/badge.svg)](https://github.com/AnikAbdullah/antiqo/actions/workflows/ci.yml)
 
-A multi-vendor marketplace for vintage products, built as a **NestJS + PostgreSQL REST API** with JWT auth, role-based access control, a transactional cash-on-delivery checkout, and Swagger docs.
+A multi-vendor marketplace for vintage products, built as a **NestJS + PostgreSQL REST API** with JWT auth and rotating refresh tokens, role-based access control, a transactional cash-on-delivery checkout, an audit log, and Swagger docs.
 
 **Course:** CSC4161 — Advanced Programming in Web Technology · **Group 8, Section D**
 
@@ -13,7 +13,8 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 ## Tech stack
 
 - **NestJS 11** + **TypeScript**, **PostgreSQL 18** via **TypeORM** with versioned migrations and database-level constraints
-- **JWT** auth with **Argon2id** password hashing and global role guards
+- **JWT** access tokens with rotating, reuse-detecting refresh tokens, **Argon2id** password hashing and global role guards
+- **helmet**, a CORS allow-list, rate limiting, validated config, and **sharp** image re-encoding for safe uploads
 - **class-validator** DTOs, a consistent response envelope, and **Swagger** at `/api/docs`
 - **Nodemailer** (Gmail SMTP) for verification, reset, order and return emails
 - **Docker Compose** for a one-command local stack, and **GitHub Actions** CI (lint, type-check, unit and end-to-end tests against PostgreSQL, migration drift check, Docker build)
@@ -27,14 +28,14 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 
 ## Features
 
-- **Accounts & security** — register / login, email verification, password reset, profiles, and delivery addresses; strong-password rules and role-based access (buyer / seller / admin).
-- **Catalogue** — shops, categories, and products with image upload, search, filter and pagination; admin moderation (hide / restore). Uploaded images are served from `/uploads`.
+- **Accounts & security** — register / login with refresh tokens, logout (one device or all), email verification, password reset and change, profiles, and delivery addresses; strong-password rules, role-based access (buyer / seller / admin), rate limits, hashed one-time tokens, and an admin audit log of every change.
+- **Catalogue** — shops, categories, and products with image upload (checked, re-encoded to WebP with thumbnails, EXIF stripped), search, filter and pagination; admin moderation (hide / restore). Uploaded images are served from `/uploads`.
 - **Commerce** — cart, a transactional COD checkout with per-row stock locking and rollback, the order lifecycle (confirm → ship → deliver → record COD), and single-use price offers.
 - **Trust & post-sale** — wishlists, purchase-verified reviews, listing reports, and returns with admin inspection and manual refunds (restocking resale-fit items).
 
 ## Roles
 
-A new account is always a **buyer**. Applying for a shop and being **approved by an admin** promotes the owner to **seller**. The first **admin** is created once by promoting an existing account in the database — there is no public admin signup, by design.
+A new account is always a **buyer**. Applying for a shop and being **approved by an admin** promotes the owner to **seller**. The first **admin** is created with `npm run create-admin -- --email you@example.com` — there is no public admin signup, by design.
 
 ## Quick start (Docker — one command)
 
@@ -67,9 +68,10 @@ npm run start:dev        # applies migrations, API on http://localhost:3000
 npm run seed             # optional: demo accounts + sample shop, products and order
 ```
 
-- **API docs (Swagger):** http://localhost:3000/api/docs — `POST /auth/login`, then **Authorize** with the token.
+- **API docs (Swagger):** http://localhost:3000/api/docs — `POST /auth/login`, then **Authorize** with the `accessToken`.
 - **Health check:** http://localhost:3000/health (no token).
-- **Seeded logins** (password `Password123`): `admin@antiqo.test`, `seller@antiqo.test`, `buyer@antiqo.test`.
+- **Seeded logins** (password `Password123`, already email-verified): `admin@antiqo.test`, `seller@antiqo.test`, `buyer@antiqo.test`.
+- New accounts must verify their email before checkout or applying for a shop. For local email, run `docker compose up -d mailpit` and point `MAIL_HOST`/`MAIL_PORT` at `localhost:1025`; the inbox is at http://localhost:8025.
 
 Every response uses the envelope `{ success, message, data, meta }`; paginated lists put `{ total, page, limit }` in `meta`.
 
