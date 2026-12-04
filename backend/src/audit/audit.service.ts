@@ -6,7 +6,7 @@ import { PaginatedResult } from '../common/interfaces/paginated-result.interface
 import { AuditLogsQueryDto } from './dto/audit-logs-query.dto';
 import { AuditLog } from './entities/audit-log.entity';
 
-const SECRET_KEY = /pass(word)?|token|secret|otp|code/i;
+const SECRET_KEY = /pass(word)?|token|secret|otp|code|card_no|verify_sign/i;
 const MAX_DEPTH = 4;
 const MAX_STRING = 500;
 

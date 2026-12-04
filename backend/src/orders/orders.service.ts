@@ -2,16 +2,19 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { Address } from '../addresses/entities/address.entity';
 import { CartItem } from '../cart/entities/cart-item.entity';
 import { pageWindow } from '../common/dto/pagination-query.dto';
 import { OfferStatus } from '../common/enums/offer-status.enum';
 import { OrderStatus } from '../common/enums/order-status.enum';
+import { PaymentMethod } from '../common/enums/payment-method.enum';
 import { PaymentStatus } from '../common/enums/payment-status.enum';
 import { ProductStatus } from '../common/enums/product-status.enum';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
@@ -20,6 +23,7 @@ import { MailService } from '../mail/mail.service';
 import { Offer } from '../offers/entities/offer.entity';
 import { assertOfferUsable } from '../offers/offer-rules';
 import { Product } from '../products/entities/product.entity';
+import { PaymentsService } from '../payments/payments.service';
 import { SettingsService } from '../settings/settings.service';
 import { Shop } from '../shops/entities/shop.entity';
 import { User } from '../users/entities/user.entity';
@@ -27,9 +31,13 @@ import { CheckoutDto } from './dto/checkout.dto';
 import { SellerOrdersQueryDto } from './dto/seller-orders-query.dto';
 import { OrderItem } from './entities/order-item.entity';
 import { CancelledBy, Order } from './entities/order.entity';
+import { cancelLockedOrder } from './order-release';
+import { assertCanMove } from './order-state';
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     @InjectRepository(Order)
     private readonly orders: Repository<Order>,
@@ -46,9 +54,14 @@ export class OrdersService {
     private readonly dataSource: DataSource,
     private readonly mail: MailService,
     private readonly settings: SettingsService,
+    private readonly payments: PaymentsService,
   ) {}
 
   async checkout(buyerId: number, dto: CheckoutDto) {
+    const online = dto.paymentMethod === PaymentMethod.ONLINE;
+    if (online) {
+      this.payments.assertOnlineAvailable();
+    }
     const address = await this.addresses.findOne({
       where: { id: dto.addressId, userId: buyerId },
     });
@@ -124,6 +137,14 @@ export class OrdersService {
           itemsTotal: fromPaisa(itemsPaisa),
           deliveryFee: fromPaisa(deliveryFeePaisa),
           total: fromPaisa(itemsPaisa + deliveryFeePaisa),
+          ...(online
+            ? {
+                paymentMethod: PaymentMethod.ONLINE,
+                status: OrderStatus.AWAITING_PAYMENT,
+                paymentStatus: PaymentStatus.UNPAID,
+                paymentDueAt: this.payments.paymentDeadline(),
+              }
+            : {}),
           shipping: {
             recipientName: address.recipientName,
             phone: address.phone,
@@ -161,6 +182,21 @@ export class OrdersService {
       return { ...order, items };
     });
 
+    if (online) {
+      // Stock is reserved; the buyer now has until paymentDueAt to pay. If
+      // the gateway is down the order stays open and can be paid with
+      // POST /orders/:id/pay.
+      try {
+        const payment = await this.payments.startPayment(buyerId, placed.id);
+        return { ...placed, payment };
+      } catch (error) {
+        if (!(error instanceof HttpException)) {
+          throw error;
+        }
+        return { ...placed, payment: null, paymentError: error.message };
+      }
+    }
+
     const buyer = await this.users.findOne({ where: { id: buyerId } });
     if (buyer) {
       await this.mail.sendOrderConfirmation(
@@ -170,6 +206,10 @@ export class OrdersService {
       );
     }
     return placed;
+  }
+
+  pay(buyerId: number, id: number) {
+    return this.payments.startPayment(buyerId, id);
   }
 
   listForBuyer(buyerId: number) {
@@ -188,7 +228,11 @@ export class OrdersService {
     if (!order) {
       throw new NotFoundException('Order not found.');
     }
-    return { ...order, items: await this.itemsOf(order.id) };
+    const [items, money] = await Promise.all([
+      this.itemsOf(order.id),
+      this.payments.listForOrder(order.id),
+    ]);
+    return { ...order, items, ...money };
   }
 
   async listForSeller(
@@ -197,11 +241,12 @@ export class OrdersService {
   ): Promise<PaginatedResult<Order>> {
     const shop = await this.ownShop(sellerId);
     const { page, limit, skip } = pageWindow(query);
+    // Orders still waiting for online payment are not the seller's business yet.
+    const statuses = (
+      query.status ? [query.status] : Object.values(OrderStatus)
+    ).filter((status) => status !== OrderStatus.AWAITING_PAYMENT);
     const [items, total] = await this.orders.findAndCount({
-      where: {
-        shopId: shop.id,
-        ...(query.status ? { status: query.status } : {}),
-      },
+      where: { shopId: shop.id, status: In(statuses) },
       order: { createdAt: 'DESC' },
       skip,
       take: limit,
@@ -250,6 +295,9 @@ export class OrdersService {
 
   async recordCod(sellerId: number, id: number) {
     const order = await this.findSellerOrder(sellerId, id);
+    if (order.paymentMethod !== PaymentMethod.COD) {
+      throw new BadRequestException('This order was paid online.');
+    }
     if (order.status !== OrderStatus.DELIVERED) {
       throw new BadRequestException(
         'Cash can only be recorded on a delivered order.',
@@ -257,7 +305,10 @@ export class OrdersService {
     }
     const result = await this.orders.update(
       { id: order.id, paymentStatus: PaymentStatus.COD_PENDING },
-      { paymentStatus: PaymentStatus.COD_COLLECTED },
+      {
+        paymentStatus: PaymentStatus.COD_COLLECTED,
+        ...this.payments.earningsFor(order),
+      },
     );
     if (!result.affected) {
       throw new BadRequestException(
@@ -272,53 +323,62 @@ export class OrdersService {
     by: CancelledBy,
     checkOwner: (order: Order) => void,
   ) {
-    return this.dataSource.transaction(async (manager) => {
-      const order = await manager.findOne(Order, {
-        where: { id },
-        lock: { mode: 'pessimistic_write' },
+    const { cancelled, wasPaidOnline, wasAwaitingPayment } =
+      await this.dataSource.transaction(async (manager) => {
+        const order = await manager.findOne(Order, {
+          where: { id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!order) {
+          throw new NotFoundException('Order not found.');
+        }
+        checkOwner(order);
+        const allowed =
+          by === 'buyer'
+            ? [OrderStatus.PENDING, OrderStatus.AWAITING_PAYMENT]
+            : [OrderStatus.PENDING];
+        if (!allowed.includes(order.status)) {
+          throw new BadRequestException(
+            by === 'seller'
+              ? 'Only a pending order can be rejected.'
+              : 'Only a pending or unpaid order can be cancelled.',
+          );
+        }
+        const wasAwaitingPayment =
+          order.status === OrderStatus.AWAITING_PAYMENT;
+        const wasPaidOnline =
+          order.paymentMethod === PaymentMethod.ONLINE &&
+          order.paymentStatus === PaymentStatus.PAID;
+        return {
+          cancelled: await cancelLockedOrder(manager, order, by),
+          wasPaidOnline,
+          wasAwaitingPayment,
+        };
       });
-      if (!order) {
-        throw new NotFoundException('Order not found.');
-      }
-      checkOwner(order);
-      if (order.status !== OrderStatus.PENDING) {
-        throw new BadRequestException(
-          by === 'seller'
-            ? 'Only a pending order can be rejected.'
-            : 'Only a pending order can be cancelled.',
-        );
-      }
 
-      await this.restoreStock(manager, order.id);
-
-      order.status = OrderStatus.CANCELLED;
-      order.cancelledAt = new Date();
-      order.cancelledBy = by;
-      return manager.save(order);
-    });
-  }
-
-  private async restoreStock(manager: EntityManager, orderId: number) {
-    const items = await manager.find(OrderItem, {
-      where: { orderId },
-      order: { productId: 'ASC' },
-    });
-    for (const item of items) {
-      const product = await manager.findOne(Product, {
-        where: { id: item.productId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (product) {
-        product.stock += item.quantity;
-        await manager.save(product);
-      }
-      if (item.offerId) {
-        await manager.update(
-          Offer,
-          { id: item.offerId, status: OfferStatus.USED },
-          { status: OfferStatus.ACCEPTED },
-        );
-      }
+    if (wasAwaitingPayment) {
+      await this.payments.closeOpenAttempts(cancelled.id);
+    }
+    if (!wasPaidOnline) {
+      return cancelled;
+    }
+    // A paid online order gets its money back automatically.
+    try {
+      const refund = await this.payments.refundOrder(
+        cancelled.id,
+        toPaisa(cancelled.total),
+        by === 'seller'
+          ? 'Order rejected by the seller'
+          : 'Order cancelled by the buyer',
+        null,
+      );
+      const order = await this.orders.findOneOrFail({ where: { id } });
+      return { ...order, refund };
+    } catch (error) {
+      this.logger.error(
+        `Refund for cancelled order ${id} failed: ${(error as Error).message}`,
+      );
+      return { ...cancelled, refundError: (error as Error).message };
     }
   }
 
@@ -328,6 +388,7 @@ export class OrdersService {
     to: OrderStatus,
     extra: Partial<Order> = {},
   ) {
+    assertCanMove(from, to);
     if (order.status !== from) {
       throw new BadRequestException(
         `Only a ${from} order can be marked ${to}.`,
@@ -362,7 +423,7 @@ export class OrdersService {
 
   private async findSellerOrder(sellerId: number, id: number) {
     const order = await this.orders.findOne({ where: { id } });
-    if (!order) {
+    if (!order || order.status === OrderStatus.AWAITING_PAYMENT) {
       throw new NotFoundException('Order not found.');
     }
     const shop = await this.ownShop(sellerId);

@@ -45,6 +45,13 @@ export class OrdersController {
   }
 
   @Roles(UserRole.BUYER)
+  @HttpCode(HttpStatus.CREATED)
+  @Post(':id/pay')
+  pay(@CurrentUser() current: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    return this.ordersService.pay(current.userId, id);
+  }
+
+  @Roles(UserRole.BUYER)
   @Patch(':id/cancel')
   cancel(
     @CurrentUser() current: AuthUser,

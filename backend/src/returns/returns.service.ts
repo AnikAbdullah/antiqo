@@ -9,12 +9,14 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { OrderStatus } from '../common/enums/order-status.enum';
+import { PaymentMethod } from '../common/enums/payment-method.enum';
 import { PaymentStatus } from '../common/enums/payment-status.enum';
 import { ReturnStatus } from '../common/enums/return-status.enum';
 import { fromPaisa, toPaisa } from '../common/utils/money.util';
 import { MailService } from '../mail/mail.service';
 import { Order } from '../orders/entities/order.entity';
 import { OrderItem } from '../orders/entities/order-item.entity';
+import { PaymentsService } from '../payments/payments.service';
 import { Product } from '../products/entities/product.entity';
 import { User } from '../users/entities/user.entity';
 import { Return } from './entities/return.entity';
@@ -37,6 +39,7 @@ export class ReturnsService {
     private readonly users: Repository<User>,
     private readonly dataSource: DataSource,
     private readonly mail: MailService,
+    private readonly payments: PaymentsService,
     config: ConfigService,
   ) {
     this.windowDays = Number(config.get<string>('RETURN_WINDOW_DAYS') ?? '7');
@@ -96,8 +99,12 @@ export class ReturnsService {
     return saved;
   }
 
+  // Refunds an inspected return. Online orders are refunded through the
+  // gateway; cash orders get a manual refund record. Either way the money
+  // movement is recorded in the refunds table before the return is closed.
   async recordRefund(id: number, dto: RecordRefundDto) {
-    const saved = await this.dataSource.transaction(async (manager) => {
+    const refundPaisa = toPaisa(dto.amount);
+    const orderId = await this.dataSource.transaction(async (manager) => {
       const record = await manager.findOne(Return, {
         where: { id },
         lock: { mode: 'pessimistic_write' },
@@ -115,12 +122,16 @@ export class ReturnsService {
       if (!order) {
         throw new NotFoundException('Order not found.');
       }
-      if (order.paymentStatus !== PaymentStatus.COD_COLLECTED) {
+      if (
+        order.paymentStatus !== PaymentStatus.COD_COLLECTED &&
+        order.paymentStatus !== PaymentStatus.PAID
+      ) {
         throw new BadRequestException(
-          'Refund requires COD to be collected first.',
+          order.paymentMethod === PaymentMethod.COD
+            ? 'Refund requires COD to be collected first.'
+            : 'This order has no completed payment to refund.',
         );
       }
-      const refundPaisa = toPaisa(dto.amount);
       const paidPaisa = toPaisa(order.total);
       if (refundPaisa <= 0) {
         throw new BadRequestException('A refund must be more than zero.');
@@ -128,6 +139,26 @@ export class ReturnsService {
       if (refundPaisa > paidPaisa) {
         throw new BadRequestException(
           `A refund cannot exceed the amount paid (${order.total}).`,
+        );
+      }
+      return order.id;
+    });
+
+    // Throws (and leaves a failed refund row) if the gateway refuses.
+    await this.payments.refundOrder(orderId, refundPaisa, `Return #${id}`, id);
+
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const record = await manager.findOneOrFail(Return, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const order = await manager.findOneOrFail(Order, {
+        where: { id: record.orderId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (record.status !== ReturnStatus.INSPECTED) {
+        throw new ConflictException(
+          'This return was refunded in the meantime.',
         );
       }
 

@@ -50,6 +50,15 @@ services:
       MAIL_FROM: Antiqo <no-reply@antiqo.local>
       DELIVERY_FEE: "60"
       RETURN_WINDOW_DAYS: "7"
+      # Online payment (SSLCommerz sandbox). Put your sandbox store id and
+      # password in a .env file next to this one; without them only cash on
+      # delivery is offered.
+      API_URL: http://localhost:3000
+      SSLCOMMERZ_STORE_ID: ${SSLCOMMERZ_STORE_ID:-}
+      SSLCOMMERZ_STORE_PASSWORD: ${SSLCOMMERZ_STORE_PASSWORD:-}
+      SSLCOMMERZ_SANDBOX: "true"
+      PAYMENT_EXPIRY_MINUTES: "30"
+      COMMISSION_PERCENT: "10"
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
     command:
       - sh

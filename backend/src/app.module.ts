@@ -1,6 +1,7 @@
 import { ClassSerializerInterceptor, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
@@ -12,6 +13,7 @@ import { CartModule } from './cart/cart.module';
 import { CategoriesModule } from './categories/categories.module';
 import { OffersModule } from './offers/offers.module';
 import { OrdersModule } from './orders/orders.module';
+import { PaymentsModule } from './payments/payments.module';
 import { ProductsModule } from './products/products.module';
 import { ReportsModule } from './reports/reports.module';
 import { ReturnsModule } from './returns/returns.module';
@@ -56,6 +58,7 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
           'Too many requests. Please slow down and try again shortly.',
       }),
     }),
+    ScheduleModule.forRoot(),
     UsersModule,
     AuthModule,
     AddressesModule,
@@ -64,6 +67,7 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
     ProductsModule,
     CartModule,
     OrdersModule,
+    PaymentsModule,
     OffersModule,
     WishlistsModule,
     ReviewsModule,

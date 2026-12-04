@@ -93,6 +93,46 @@ class EnvironmentVariables {
   @IsInt()
   @Min(1)
   AUTH_THROTTLE_LIMIT?: number;
+
+  @IsOptional()
+  @Matches(/^https?:\/\//, { message: 'API_URL must start with http(s)://' })
+  API_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  SSLCOMMERZ_STORE_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  SSLCOMMERZ_STORE_PASSWORD?: string;
+
+  @IsOptional()
+  @IsIn(BOOLEAN)
+  SSLCOMMERZ_SANDBOX?: string;
+
+  @IsOptional()
+  @Matches(/^https:\/\//, {
+    message: 'PAYMENT_IPN_URL must be a public https:// URL',
+  })
+  PAYMENT_IPN_URL?: string;
+
+  @IsOptional()
+  @Matches(/^https?:\/\//, {
+    message: 'PAYMENT_RETURN_URL must start with http(s)://',
+  })
+  PAYMENT_RETURN_URL?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(5)
+  @Max(1440)
+  PAYMENT_EXPIRY_MINUTES?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(50)
+  COMMISSION_PERCENT?: number;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

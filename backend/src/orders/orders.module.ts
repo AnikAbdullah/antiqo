@@ -4,6 +4,7 @@ import { Address } from '../addresses/entities/address.entity';
 import { CartItem } from '../cart/entities/cart-item.entity';
 import { MailModule } from '../mail/mail.module';
 import { Offer } from '../offers/entities/offer.entity';
+import { PaymentsModule } from '../payments/payments.module';
 import { Product } from '../products/entities/product.entity';
 import { SettingsModule } from '../settings/settings.module';
 import { Shop } from '../shops/entities/shop.entity';
@@ -28,6 +29,7 @@ import { Order } from './entities/order.entity';
     ]),
     MailModule,
     SettingsModule,
+    PaymentsModule,
   ],
   controllers: [OrdersController, SellerOrdersController],
   providers: [OrdersService],
