@@ -36,6 +36,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
           message = bodyMessage;
         }
       }
+    } else if (isClientHttpError(exception)) {
+      status = exception.status;
+      message =
+        exception.type === 'entity.too.large'
+          ? 'The request body is too large.'
+          : exception.message;
     } else if (exception instanceof QueryFailedError) {
       const code = (exception.driverError as { code?: string }).code;
       if (code === '23505') {
@@ -60,4 +66,24 @@ export class AllExceptionsFilter implements ExceptionFilter {
       timestamp: new Date().toISOString(),
     });
   }
+}
+
+interface ClientHttpError {
+  status: number;
+  expose: boolean;
+  type?: string;
+  message: string;
+}
+
+function isClientHttpError(value: unknown): value is ClientHttpError {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const candidate = value as Partial<ClientHttpError>;
+  return (
+    candidate.expose === true &&
+    typeof candidate.status === 'number' &&
+    candidate.status >= 400 &&
+    candidate.status < 500
+  );
 }

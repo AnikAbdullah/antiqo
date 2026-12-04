@@ -36,8 +36,11 @@ services:
       NODE_ENV: production
       PORT: "3000"
       DATABASE_URL: postgres://antiqo:antiqo@db:5432/antiqo
-      JWT_SECRET: ${JWT_SECRET:-local-demo-secret-change-me}
-      JWT_EXPIRES_IN: 1h
+      JWT_SECRET: ${JWT_SECRET:-local-demo-secret-change-me-before-sharing}
+      JWT_EXPIRES_IN: 15m
+      REFRESH_TOKEN_TTL_DAYS: "7"
+      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+      REQUIRE_VERIFIED_EMAIL: "true"
       APP_URL: http://localhost:3000
       MAIL_HOST: mailpit
       MAIL_PORT: "1025"

@@ -31,7 +31,9 @@ jobs:
           --health-retries 20
     env:
       DATABASE_URL: postgres://antiqo:antiqo@localhost:5432/antiqo_test
-      JWT_SECRET: ci-only-secret
+      JWT_SECRET: ci-only-secret-not-for-production
+      THROTTLE_LIMIT: "10000"
+      AUTH_THROTTLE_LIMIT: "10000"
     steps:
       - uses: actions/checkout@v4
 

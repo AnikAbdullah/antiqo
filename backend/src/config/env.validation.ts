@@ -1,11 +1,118 @@
+import { plainToInstance } from 'class-transformer';
+import {
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  Min,
+  MinLength,
+  validateSync,
+} from 'class-validator';
+
+const BOOLEAN = ['true', 'false'];
+
+class EnvironmentVariables {
+  @IsOptional()
+  @IsIn(['development', 'production', 'test'])
+  NODE_ENV?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  PORT?: number;
+
+  @IsString()
+  @Matches(/^postgres(ql)?:\/\//, {
+    message: 'DATABASE_URL must be a postgres:// connection URL',
+  })
+  DATABASE_URL: string;
+
+  @IsString()
+  @MinLength(16)
+  JWT_SECRET: string;
+
+  @IsOptional()
+  @Matches(/^\d+[smhd]$/, {
+    message: 'JWT_EXPIRES_IN must look like 15m, 1h or 7d',
+  })
+  JWT_EXPIRES_IN?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  REFRESH_TOKEN_TTL_DAYS?: number;
+
+  @IsOptional()
+  @Matches(/^https?:\/\//, { message: 'APP_URL must start with http(s)://' })
+  APP_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  CORS_ORIGINS?: string;
+
+  @IsOptional()
+  @IsString()
+  MAIL_HOST?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  MAIL_PORT?: number;
+
+  @IsOptional()
+  @IsIn(BOOLEAN)
+  MAIL_SECURE?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  DELIVERY_FEE?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  RETURN_WINDOW_DAYS?: number;
+
+  @IsOptional()
+  @IsIn(BOOLEAN)
+  REQUIRE_VERIFIED_EMAIL?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  THROTTLE_LIMIT?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  AUTH_THROTTLE_LIMIT?: number;
+}
+
 export function validateEnv(config: Record<string, unknown>) {
-  const required = ['DATABASE_URL', 'JWT_SECRET'];
-
-  for (const key of required) {
-    if (!config[key]) {
-      throw new Error(`Missing required environment variable: ${key}`);
-    }
+  const env = plainToInstance(EnvironmentVariables, config, {
+    enableImplicitConversion: true,
+  });
+  const problems = validateSync(env, { skipMissingProperties: false }).flatMap(
+    (error) => Object.values(error.constraints ?? {}),
+  );
+  if (
+    env.NODE_ENV === 'production' &&
+    typeof env.JWT_SECRET === 'string' &&
+    env.JWT_SECRET.length < 32
+  ) {
+    problems.push('JWT_SECRET must be at least 32 characters in production');
   }
-
-  return config;
+  if (problems.length > 0) {
+    throw new Error(
+      `Invalid environment configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+    );
+  }
+  return { ...config, ...env };
 }
