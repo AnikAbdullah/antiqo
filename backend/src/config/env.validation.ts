@@ -138,6 +138,11 @@ class EnvironmentVariables {
   @IsInt()
   @Min(1)
   CHAT_MESSAGE_LIMIT?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  COMMENT_THROTTLE_LIMIT?: number;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

@@ -12,6 +12,7 @@ import { AuthModule } from './auth/auth.module';
 import { CartModule } from './cart/cart.module';
 import { CategoriesModule } from './categories/categories.module';
 import { ChatModule } from './chat/chat.module';
+import { CommentsModule } from './comments/comments.module';
 import { OffersModule } from './offers/offers.module';
 import { IdempotencyModule } from './idempotency/idempotency.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -84,6 +85,7 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
     SettingsModule,
     AuditModule,
     ChatModule,
+    CommentsModule,
   ],
   controllers: [AppController],
   providers: [
