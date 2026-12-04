@@ -12,6 +12,7 @@ import { AuthModule } from './auth/auth.module';
 import { CartModule } from './cart/cart.module';
 import { CategoriesModule } from './categories/categories.module';
 import { OffersModule } from './offers/offers.module';
+import { IdempotencyModule } from './idempotency/idempotency.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { ProductsModule } from './products/products.module';
@@ -59,6 +60,7 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
       }),
     }),
     ScheduleModule.forRoot(),
+    IdempotencyModule,
     UsersModule,
     AuthModule,
     AddressesModule,

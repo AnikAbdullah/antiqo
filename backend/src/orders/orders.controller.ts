@@ -14,6 +14,7 @@ import { RequireVerifiedEmail } from '../common/decorators/require-verified-emai
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { Idempotent } from '../idempotency/idempotent.decorator';
 import { CheckoutDto } from './dto/checkout.dto';
 import { OrdersService } from './orders.service';
 
@@ -24,6 +25,7 @@ export class OrdersController {
   @Roles(UserRole.BUYER)
   @HttpCode(HttpStatus.CREATED)
   @RequireVerifiedEmail()
+  @Idempotent()
   @Post('checkout')
   checkout(@CurrentUser() current: AuthUser, @Body() dto: CheckoutDto) {
     return this.ordersService.checkout(current.userId, dto);
@@ -46,6 +48,7 @@ export class OrdersController {
 
   @Roles(UserRole.BUYER)
   @HttpCode(HttpStatus.CREATED)
+  @Idempotent()
   @Post(':id/pay')
   pay(@CurrentUser() current: AuthUser, @Param('id', ParseIntPipe) id: number) {
     return this.ordersService.pay(current.userId, id);
