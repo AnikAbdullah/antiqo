@@ -36,19 +36,32 @@ export const LISTING_SCHEMA = {
       items: { type: 'string' },
       description: '3 to 8 short lowercase search tags.',
     },
+    era: {
+      type: ['string', 'null'],
+      description:
+        'The period, such as "1960s" or "Victorian", only if the seller gave it; otherwise null.',
+    },
+    materials: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        'Up to 5 lowercase materials the seller mentioned, such as "brass" or "teak". Empty if none.',
+    },
     categoryId: {
       type: ['integer', 'null'],
       description:
         'The id of the category from the list that fits the item, or null if none of them really fits.',
     },
   },
-  required: ['title', 'description', 'tags', 'categoryId'],
+  required: ['title', 'description', 'tags', 'era', 'materials', 'categoryId'],
 };
 
 export interface ListingDraft {
   title: string;
   description: string;
   tags: string[];
+  era: string | null;
+  materials: string[];
   category: { id: number; name: string } | null;
 }
 
@@ -81,7 +94,10 @@ export class ListingHelperService {
           `Condition: ${dto.condition.replace('_', ' ')}`,
           `Seller notes: ${dto.notes?.trim() || '(none)'}`,
           'Categories (id: name):',
-          ...categories.map((c) => `${c.id}: ${c.name}`),
+          ...categories.map((c) => {
+            const parent = categories.find((p) => p.id === c.parentId);
+            return `${c.id}: ${parent ? `${parent.name} > ` : ''}${c.name}`;
+          }),
         ].join('\n'),
         schema: LISTING_SCHEMA,
       });
@@ -131,11 +147,25 @@ export function checkDraft(raw: unknown, categories: Category[]): ListingDraft {
         ),
       ].slice(0, 8)
     : [];
+  const era =
+    typeof draft.era === 'string' ? plainText(draft.era).slice(0, 60) : '';
+  const materials = Array.isArray(draft.materials)
+    ? [
+        ...new Set(
+          draft.materials
+            .filter((m): m is string => typeof m === 'string')
+            .map((m) => plainText(m).toLowerCase().slice(0, 40))
+            .filter(Boolean),
+        ),
+      ].slice(0, 5)
+    : [];
   const category = categories.find((c) => c.id === draft.categoryId) ?? null;
   return {
     title: title.slice(0, 120),
     description: description.slice(0, 2000),
     tags,
+    era: era || null,
+    materials,
     category: category ? { id: category.id, name: category.name } : null,
   };
 }

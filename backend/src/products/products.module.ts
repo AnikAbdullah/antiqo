@@ -6,8 +6,10 @@ import { Shop } from '../shops/entities/shop.entity';
 import { Product } from './entities/product.entity';
 import { ProductImage } from './entities/product-image.entity';
 import { ImageStorageService } from './image-storage.service';
+import { ProductSearchService } from './product-search.service';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
+import { SellerProductsController } from './seller-products.controller';
 
 @Module({
   imports: [
@@ -19,7 +21,8 @@ import { ProductsService } from './products.service';
       OrderItem,
     ]),
   ],
-  controllers: [ProductsController],
-  providers: [ProductsService, ImageStorageService],
+  controllers: [ProductsController, SellerProductsController],
+  providers: [ProductsService, ImageStorageService, ProductSearchService],
+  exports: [ProductSearchService],
 })
 export class ProductsModule {}

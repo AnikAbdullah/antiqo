@@ -1,15 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, In, Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { ProductCondition } from '../common/enums/product-condition.enum';
-import { ProductStatus } from '../common/enums/product-status.enum';
 import { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { OrderItem } from '../orders/entities/order-item.entity';
 import { Order } from '../orders/entities/order.entity';
+import { SearchProductsDto } from '../products/dto/search-products.dto';
 import { Product } from '../products/entities/product.entity';
-import { Review } from '../reviews/entities/review.entity';
+import { ProductSearchService } from '../products/product-search.service';
 import { SettingsService } from '../settings/settings.service';
 import { AiToolDeclaration } from './providers/ai-provider.interface';
 
@@ -106,14 +106,11 @@ export class AssistantTools {
   private readonly appUrl: string;
 
   constructor(
-    @InjectRepository(Product)
-    private readonly products: Repository<Product>,
+    private readonly catalogue: ProductSearchService,
     @InjectRepository(Order)
     private readonly orders: Repository<Order>,
     @InjectRepository(OrderItem)
     private readonly orderItems: Repository<OrderItem>,
-    @InjectRepository(Review)
-    private readonly reviews: Repository<Review>,
     private readonly settings: SettingsService,
     private readonly config: ConfigService,
   ) {
@@ -165,60 +162,35 @@ export class AssistantTools {
         ? undefined
         : int(args.categoryId, 'categoryId');
 
-    const search = async (mode: 'all' | 'any') => {
-      const qb = this.products
-        .createQueryBuilder('p')
-        .leftJoinAndSelect('p.shop', 'shop')
-        .leftJoinAndSelect('p.category', 'category')
-        .where('p.status = :active', { active: ProductStatus.ACTIVE })
-        .andWhere('p.stock > 0');
-      if (words.length > 0) {
-        qb.andWhere(
-          new Brackets((outer) => {
-            words.forEach((word, i) => {
-              const match = new Brackets((w) =>
-                w
-                  .where(`p.title ILIKE :w${i}`)
-                  .orWhere(`category.name ILIKE :w${i}`),
-              );
-              if (i === 0 || mode === 'any') {
-                outer.orWhere(match);
-              } else {
-                outer.andWhere(match);
-              }
-            });
-          }),
-          Object.fromEntries(
-            words.map((w, i) => [`w${i}`, `%${escapeLike(w)}%`]),
-          ),
-        );
-      }
-      if (maxPrice !== undefined) {
-        qb.andWhere('p.price <= :maxPrice', { maxPrice });
-      }
-      if (minPrice !== undefined) {
-        qb.andWhere('p.price >= :minPrice', { minPrice });
-      }
-      if (condition) {
-        qb.andWhere('p.condition = :condition', { condition });
-      }
-      if (categoryId) {
-        qb.andWhere('p.categoryId = :categoryId', { categoryId });
-      }
-      return qb.orderBy('p.createdAt', 'DESC').take(MAX_RESULTS).getMany();
+    // The same catalogue search as GET /products: stemmed full-text plus
+    // typo-tolerant title matching, active items from open shops only.
+    const filters: SearchProductsDto = {
+      search: query,
+      maxPrice,
+      minPrice,
+      condition: condition ? [condition] : undefined,
+      categoryId,
+      inStock: true,
+      limit: MAX_RESULTS,
     };
-
-    let rows = await search('all');
-    let matched = 'all keywords';
-    if (rows.length === 0 && words.length > 1) {
-      rows = await search('any');
-      matched = 'some keywords';
+    try {
+      let result = await this.catalogue.search(filters, { match: 'all' });
+      let matched = 'all keywords';
+      if (result.items.length === 0 && words.length > 1) {
+        result = await this.catalogue.search(filters, { match: 'any' });
+        matched = 'some keywords';
+      }
+      return {
+        matched,
+        count: result.items.length,
+        products: result.items.map((p) => this.productSummary(p)),
+      };
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        return { error: `There is no category with id ${categoryId}.` };
+      }
+      throw error;
     }
-    return {
-      matched,
-      count: rows.length,
-      products: rows.map((p) => this.productSummary(p)),
-    };
   }
 
   async getProduct(productId: number): Promise<ToolResult> {
@@ -326,40 +298,42 @@ export class AssistantTools {
   }
 
   private async details(ids: number[]) {
-    if (ids.length === 0) {
-      return [];
-    }
-    const rows = await this.products.find({
-      where: { id: In(ids), status: ProductStatus.ACTIVE },
-      relations: { shop: true, category: true },
-    });
-    const ratings: Array<{ shopId: number; avg: string; count: string }> =
-      rows.length
-        ? await this.reviews
-            .createQueryBuilder('r')
-            .select('r.shopId', 'shopId')
-            .addSelect('ROUND(AVG(r.rating)::numeric, 1)', 'avg')
-            .addSelect('COUNT(*)', 'count')
-            .where('r.shopId IN (:...shopIds)', {
-              shopIds: [...new Set(rows.map((p) => p.shopId))],
-            })
-            .andWhere('r.visible = true')
-            .groupBy('r.shopId')
-            .getRawMany()
-        : [];
-    return rows.map((p) => {
-      const rating = ratings.find((r) => Number(r.shopId) === p.shopId);
-      return {
+    const found = await Promise.all(
+      ids.map((id) =>
+        this.catalogue.findVisible(id).catch((error: unknown) => {
+          if (error instanceof NotFoundException) {
+            return null;
+          }
+          throw error;
+        }),
+      ),
+    );
+    return found
+      .filter((p): p is Product => p !== null)
+      .map((p) => ({
         ...this.productSummary(p),
         stock: p.stock,
-        shopRating: rating
-          ? { average: Number(rating.avg), reviews: Number(rating.count) }
+        description: p.description?.slice(0, 600) ?? null,
+        era: p.era,
+        year: p.year,
+        materials: p.materials,
+        dimensions: p.dimensions,
+        authenticity: p.authenticity,
+        shopRating: p.shop.ratingCount
+          ? { average: p.shop.ratingAverage, reviews: p.shop.ratingCount }
           : null,
-      };
-    });
+      }));
   }
 
-  private productSummary(p: Product) {
+  private productSummary(p: {
+    id: number;
+    title: string;
+    price: string;
+    condition: ProductCondition;
+    stock: number;
+    category: { name: string };
+    shop: { name: string };
+  }) {
     return {
       id: p.id,
       title: p.title,
@@ -413,8 +387,4 @@ function optEnum<T extends string>(
     throw new ToolInputError(`${name} must be one of: ${allowed.join(', ')}.`);
   }
   return value as T;
-}
-
-function escapeLike(word: string) {
-  return word.replace(/[\\%_]/g, (c) => `\\${c}`);
 }

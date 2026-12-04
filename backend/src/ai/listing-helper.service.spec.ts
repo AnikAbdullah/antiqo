@@ -14,6 +14,8 @@ describe('checkDraft', () => {
         title: '<b>Brass table lamp</b>',
         description: 'A heavy brass lamp from the 1960s with a green shade.',
         tags: ['Brass', 'brass', 'lamp', 42],
+        era: ' 1960s ',
+        materials: ['Brass', 'glass', 'brass', 7],
         categoryId: 1,
       },
       categories,
@@ -22,8 +24,11 @@ describe('checkDraft', () => {
       title: 'Brass table lamp',
       description: 'A heavy brass lamp from the 1960s with a green shade.',
       tags: ['brass', 'lamp'],
+      era: '1960s',
+      materials: ['brass', 'glass'],
       category: { id: 1, name: 'Lighting' },
     });
+    expect(checkDraft({ ...draft, era: null }, categories).era).toBeNull();
     expect(
       checkDraft({ ...draft, categoryId: 99 }, categories).category,
     ).toBeNull();

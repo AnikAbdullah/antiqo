@@ -3,8 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Category } from '../categories/entities/category.entity';
 import { OrderItem } from '../orders/entities/order-item.entity';
 import { Order } from '../orders/entities/order.entity';
-import { Product } from '../products/entities/product.entity';
-import { Review } from '../reviews/entities/review.entity';
+import { ProductsModule } from '../products/products.module';
 import { SettingsModule } from '../settings/settings.module';
 import { AiUsageService } from './ai-usage.service';
 import { AssistantTools } from './assistant-tools';
@@ -20,14 +19,13 @@ import { GeminiProvider } from './providers/gemini.provider';
 @Module({
   imports: [
     SettingsModule,
+    ProductsModule,
     TypeOrmModule.forFeature([
       AssistantConversation,
       AssistantMessage,
       AiRequest,
-      Product,
       Order,
       OrderItem,
-      Review,
       Category,
     ]),
   ],

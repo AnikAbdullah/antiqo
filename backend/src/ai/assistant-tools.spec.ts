@@ -3,8 +3,7 @@ import { Repository } from 'typeorm';
 import { UserRole } from '../common/enums/user-role.enum';
 import { OrderItem } from '../orders/entities/order-item.entity';
 import { Order } from '../orders/entities/order.entity';
-import { Product } from '../products/entities/product.entity';
-import { Review } from '../reviews/entities/review.entity';
+import { ProductSearchService } from '../products/product-search.service';
 import { SettingsService } from '../settings/settings.service';
 import { AssistantTools } from './assistant-tools';
 
@@ -18,10 +17,9 @@ function tools(order: Partial<Order> | null = null) {
     find: () => Promise.resolve([]),
   } as unknown as Repository<OrderItem>;
   return new AssistantTools(
-    {} as Repository<Product>,
+    {} as ProductSearchService,
     orders,
     items,
-    {} as Repository<Review>,
     { getDeliveryFee: () => Promise.resolve(60) } as SettingsService,
     { get: () => undefined } as unknown as ConfigService,
   );

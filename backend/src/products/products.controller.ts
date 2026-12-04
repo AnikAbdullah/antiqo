@@ -21,8 +21,11 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES } from './image-storage.service';
+import { ProductSearchService } from './product-search.service';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
+import { ReorderImagesDto } from './dto/reorder-images.dto';
+import { SearchProductsDto } from './dto/search-products.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
 type FileFilterCallback = (error: Error | null, acceptFile: boolean) => void;
@@ -48,7 +51,10 @@ const imageUpload = {
 
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly productsService: ProductsService) {}
+  constructor(
+    private readonly productsService: ProductsService,
+    private readonly search: ProductSearchService,
+  ) {}
 
   @Roles(UserRole.SELLER)
   @Post()
@@ -58,22 +64,8 @@ export class ProductsController {
 
   @Public()
   @Get()
-  findAll(
-    @Query('search') search?: string,
-    @Query('categoryId') categoryId?: string,
-    @Query('minPrice') minPrice?: string,
-    @Query('maxPrice') maxPrice?: string,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
-  ) {
-    return this.productsService.findAll({
-      search,
-      categoryId: categoryId ? Number(categoryId) : undefined,
-      minPrice: minPrice ? Number(minPrice) : undefined,
-      maxPrice: maxPrice ? Number(maxPrice) : undefined,
-      page: page ? Number(page) : undefined,
-      limit: limit ? Number(limit) : undefined,
-    });
+  findAll(@Query() query: SearchProductsDto) {
+    return this.search.search(query);
   }
 
   @Public()
@@ -131,6 +123,16 @@ export class ProductsController {
     @UploadedFile() file: Express.Multer.File,
   ) {
     return this.productsService.addImage(current.userId, id, file);
+  }
+
+  @Roles(UserRole.SELLER)
+  @Patch(':id/images/order')
+  reorderImages(
+    @CurrentUser() current: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReorderImagesDto,
+  ) {
+    return this.productsService.reorderImages(current.userId, id, dto.imageIds);
   }
 
   @Roles(UserRole.SELLER)

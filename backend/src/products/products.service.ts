@@ -6,26 +6,22 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import {
-  Between,
-  FindOptionsWhere,
-  ILike,
-  In,
-  LessThanOrEqual,
-  MoreThanOrEqual,
-  Repository,
-} from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Category } from '../categories/entities/category.entity';
+import { pageWindow } from '../common/dto/pagination-query.dto';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { ProductStatus } from '../common/enums/product-status.enum';
-import { OrderItem } from '../orders/entities/order-item.entity';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
+import { OrderItem } from '../orders/entities/order-item.entity';
 import { Shop } from '../shops/entities/shop.entity';
+import { CreateProductDto } from './dto/create-product.dto';
+import { ProductDetailsDto } from './dto/product-details.dto';
+import { SellerProductsQueryDto } from './dto/seller-products-query.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
+import { ProductImage } from './entities/product-image.entity';
 import { Product } from './entities/product.entity';
 import { ImageStorageService } from './image-storage.service';
-import { ProductImage } from './entities/product-image.entity';
-import { CreateProductDto } from './dto/create-product.dto';
-import { UpdateProductDto } from './dto/update-product.dto';
+import { ProductSearchService } from './product-search.service';
 
 const MAX_IMAGES_PER_PRODUCT = 8;
 
@@ -43,6 +39,7 @@ export class ProductsService {
     private readonly imageStorage: ImageStorageService,
     @InjectRepository(OrderItem)
     private readonly orderItems: Repository<OrderItem>,
+    private readonly search: ProductSearchService,
   ) {}
 
   async create(sellerId: number, dto: CreateProductDto) {
@@ -64,60 +61,54 @@ export class ProductsService {
       stock: dto.stock,
       condition: dto.condition,
     });
+    applyDetails(product, dto);
     return this.products.save(product);
   }
 
-  async findAll(filters: {
-    search?: string;
-    categoryId?: number;
-    minPrice?: number;
-    maxPrice?: number;
-    page?: number;
-    limit?: number;
-  }): Promise<PaginatedResult<Product>> {
-    const where: FindOptionsWhere<Product> = {
-      status: ProductStatus.ACTIVE,
+  // The public product page: details, every photo in order (the first is
+  // primary), the category with its parent, and the shop with its rating.
+  async findOne(id: number) {
+    const product = await this.search.findVisible(id);
+    const images = await this.productImages.find({
+      where: { productId: id },
+      order: { position: 'ASC', id: 'ASC' },
+    });
+    const { shop } = product;
+    return {
+      ...product,
+      shop: {
+        id: shop.id,
+        name: shop.name,
+        description: shop.description,
+        ratingAverage: shop.ratingAverage,
+        ratingCount: shop.ratingCount,
+      },
+      images: images.map(publicImage),
+      primaryImage: images.length ? publicImage(images[0]) : null,
     };
-    if (filters.search) {
-      where.title = ILike(`%${filters.search}%`);
-    }
-    if (filters.categoryId) {
-      where.categoryId = filters.categoryId;
-    }
-    const { minPrice, maxPrice } = filters;
-    if (minPrice !== undefined && maxPrice !== undefined) {
-      where.price = Between(minPrice.toFixed(2), maxPrice.toFixed(2));
-    } else if (minPrice !== undefined) {
-      where.price = MoreThanOrEqual(minPrice.toFixed(2));
-    } else if (maxPrice !== undefined) {
-      where.price = LessThanOrEqual(maxPrice.toFixed(2));
-    }
+  }
 
-    const page = filters.page && filters.page > 0 ? filters.page : 1;
-    const limit = Math.min(
-      filters.limit && filters.limit > 0 ? filters.limit : 12,
-      50,
-    );
-
+  // A seller's own products in any status, newest first.
+  async listOwn(
+    sellerId: number,
+    query: SellerProductsQueryDto,
+  ): Promise<PaginatedResult<Product>> {
+    const shop = await this.shops.findOne({ where: { sellerId } });
+    if (!shop) {
+      throw new NotFoundException('You do not have a shop yet.');
+    }
+    const { page, limit, skip } = pageWindow(query);
     const [items, total] = await this.products.findAndCount({
-      where,
-      relations: { shop: true, category: true },
-      order: { createdAt: 'DESC' },
-      skip: (page - 1) * limit,
+      where: {
+        shopId: shop.id,
+        ...(query.status ? { status: query.status } : {}),
+      },
+      relations: { category: true, images: true },
+      order: { createdAt: 'DESC', id: 'DESC', images: { position: 'ASC' } },
+      skip,
       take: limit,
     });
     return { items, total, page, limit };
-  }
-
-  async findOne(id: number) {
-    const product = await this.products.findOne({
-      where: { id },
-      relations: { shop: true, category: true },
-    });
-    if (!product) {
-      throw new NotFoundException('Product not found.');
-    }
-    return product;
   }
 
   async update(sellerId: number, id: number, dto: UpdateProductDto) {
@@ -143,6 +134,7 @@ export class ProductsService {
     if (dto.condition !== undefined) {
       product.condition = dto.condition;
     }
+    applyDetails(product, dto);
     return this.products.save(product);
   }
 
@@ -166,7 +158,15 @@ export class ProductsService {
         'Cannot delete a product that is part of active orders.',
       );
     }
+    const images = await this.productImages.find({
+      where: { productId: id },
+    });
+    // Photos are removed with the product (ON DELETE CASCADE), then their
+    // files.
     await this.products.remove(product);
+    await this.imageStorage.remove(
+      images.flatMap((image) => [image.path, image.thumbnailPath]),
+    );
     return { deleted: true };
   }
 
@@ -188,10 +188,18 @@ export class ProductsService {
       );
     }
 
+    const last = await this.productImages.findOne({
+      where: { productId: product.id },
+      order: { position: 'DESC' },
+    });
     const stored = await this.imageStorage.store(file.buffer);
     try {
       return await this.productImages.save(
-        this.productImages.create({ productId: product.id, ...stored }),
+        this.productImages.create({
+          productId: product.id,
+          ...stored,
+          position: last ? last.position + 1 : 0,
+        }),
       );
     } catch (error) {
       await this.imageStorage.remove([stored.path, stored.thumbnailPath]);
@@ -210,6 +218,35 @@ export class ProductsService {
     await this.productImages.remove(image);
     await this.imageStorage.remove([image.path, image.thumbnailPath]);
     return { removed: true };
+  }
+
+  // Sets the display order; the first image becomes the primary one. The
+  // list must name every image of the product exactly once.
+  async reorderImages(sellerId: number, productId: number, imageIds: number[]) {
+    const product = await this.findOwned(sellerId, productId);
+    const images = await this.productImages.find({
+      where: { productId: product.id },
+    });
+    const unique = new Set(imageIds);
+    if (
+      unique.size !== imageIds.length ||
+      unique.size !== images.length ||
+      images.some((image) => !unique.has(image.id))
+    ) {
+      throw new BadRequestException(
+        'imageIds must list every image of this product exactly once.',
+      );
+    }
+    await this.productImages.manager.transaction(async (manager) => {
+      for (const [position, id] of imageIds.entries()) {
+        await manager.update(ProductImage, { id }, { position });
+      }
+    });
+    const ordered = await this.productImages.find({
+      where: { productId: product.id, id: In(imageIds) },
+      order: { position: 'ASC' },
+    });
+    return ordered.map(publicImage);
   }
 
   async setStatus(id: number, status: ProductStatus) {
@@ -240,4 +277,36 @@ export class ProductsService {
     }
     return product;
   }
+}
+
+function applyDetails(product: Product, dto: ProductDetailsDto) {
+  const text = (value: string | null | undefined) =>
+    value === undefined ? undefined : value?.trim() || null;
+  const fields = {
+    description: text(dto.description),
+    era: text(dto.era),
+    dimensions: text(dto.dimensions),
+    authenticity: text(dto.authenticity),
+  };
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) {
+      product[key as keyof typeof fields] = value;
+    }
+  }
+  if (dto.year !== undefined) {
+    product.year = dto.year;
+  }
+  if (dto.materials !== undefined) {
+    // null clears the list, like the other details.
+    product.materials = dto.materials ?? [];
+  }
+}
+
+function publicImage(image: ProductImage) {
+  return {
+    id: image.id,
+    path: image.path,
+    thumbnailPath: image.thumbnailPath,
+    position: image.position,
+  };
 }

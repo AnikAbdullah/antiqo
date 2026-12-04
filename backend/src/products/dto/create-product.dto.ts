@@ -8,8 +8,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { ProductCondition } from '../../common/enums/product-condition.enum';
+import { ProductDetailsDto } from './product-details.dto';
 
-export class CreateProductDto {
+export class CreateProductDto extends ProductDetailsDto {
   @IsInt()
   @Min(1)
   categoryId: number;
