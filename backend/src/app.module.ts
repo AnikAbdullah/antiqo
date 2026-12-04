@@ -27,6 +27,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { SettingsModule } from './settings/settings.module';
 import { ShopsModule } from './shops/shops.module';
 import { WishlistsModule } from './wishlists/wishlists.module';
+import { AdminModule } from './admin/admin.module';
 import { EnvelopeInterceptor } from './common/interceptors/envelope.interceptor';
 import { HttpThrottlerGuard } from './common/guards/http-throttler.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -88,6 +89,7 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
     ChatModule,
     CommentsModule,
     AiModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [
