@@ -6,10 +6,12 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Unique,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 
 @Entity('password_reset_tokens')
+@Unique('UQ_password_reset_tokens_hash', ['tokenHash'])
 @Index('IDX_password_reset_tokens_user', ['userId'])
 export class PasswordResetToken {
   @PrimaryGeneratedColumn()
@@ -22,8 +24,8 @@ export class PasswordResetToken {
   @JoinColumn({ name: 'userId' })
   user: User;
 
-  @Column({ unique: true })
-  token: string;
+  @Column({ type: 'char', length: 64 })
+  tokenHash: string;
 
   @Column()
   expiresAt: Date;

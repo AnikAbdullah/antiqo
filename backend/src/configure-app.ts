@@ -35,6 +35,7 @@ export function configureApp(app: NestExpressApplication) {
   app.enableCors({
     origin: corsOrigins(config.get<string>('CORS_ORIGINS')),
     credentials: true,
+    exposedHeaders: ['Retry-After'],
   });
   app.useBodyParser('json', { limit: BODY_LIMIT });
   app.useBodyParser('urlencoded', { limit: BODY_LIMIT, extended: true });

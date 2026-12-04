@@ -28,6 +28,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (user.status === UserStatus.SUSPENDED) {
       throw new UnauthorizedException('This account is suspended.');
     }
-    return { userId: user.id, role: user.role };
+    if (payload.tv !== user.tokenVersion) {
+      throw new UnauthorizedException(
+        'Your session has ended. Please log in again.',
+      );
+    }
+    return {
+      userId: user.id,
+      role: user.role,
+      emailVerified: user.emailVerified,
+    };
   }
 }

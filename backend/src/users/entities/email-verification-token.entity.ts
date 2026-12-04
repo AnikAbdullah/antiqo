@@ -6,10 +6,12 @@ import {
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
+  Unique,
 } from 'typeorm';
 import { User } from './user.entity';
 
 @Entity('email_verification_tokens')
+@Unique('UQ_email_verification_tokens_hash', ['tokenHash'])
 @Index('IDX_email_verification_tokens_user', ['userId'])
 export class EmailVerificationToken {
   @PrimaryGeneratedColumn()
@@ -22,8 +24,8 @@ export class EmailVerificationToken {
   @JoinColumn({ name: 'userId' })
   user: User;
 
-  @Column({ unique: true })
-  token: string;
+  @Column({ type: 'char', length: 64 })
+  tokenHash: string;
 
   @Column()
   expiresAt: Date;

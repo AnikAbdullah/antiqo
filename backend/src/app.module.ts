@@ -1,6 +1,7 @@
 import { ClassSerializerInterceptor, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -21,6 +22,7 @@ import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { EnvelopeInterceptor } from './common/interceptors/envelope.interceptor';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { VerifiedEmailGuard } from './common/guards/verified-email.guard';
 import { validateEnv } from './config/env.validation';
 import { UsersModule } from './users/users.module';
 
@@ -38,6 +40,20 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
         synchronize: false,
         migrations: [`${__dirname}/database/migrations/*.${migrationExt}`],
         migrationsRun: true,
+      }),
+    }),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        throttlers: [
+          {
+            name: 'default',
+            ttl: 60_000,
+            limit: Number(config.get('THROTTLE_LIMIT') ?? 120),
+          },
+        ],
+        errorMessage:
+          'Too many requests. Please slow down and try again shortly.',
       }),
     }),
     UsersModule,
@@ -58,8 +74,10 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
   controllers: [AppController],
   providers: [
     AppService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: VerifiedEmailGuard },
     { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ClassSerializerInterceptor },

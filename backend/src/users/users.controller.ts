@@ -9,11 +9,13 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { AuthThrottle } from '../common/decorators/auth-throttle.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
@@ -33,12 +35,27 @@ export class UsersController {
     return this.usersService.updateProfile(current.userId, dto);
   }
 
+  @AuthThrottle()
+  @Patch('me/password')
+  changePassword(
+    @CurrentUser() current: AuthUser,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    return this.usersService.changePassword(
+      current.userId,
+      dto.currentPassword,
+      dto.newPassword,
+    );
+  }
+
+  @AuthThrottle()
   @Post('me/email/verify-request')
   requestEmailVerification(@CurrentUser() current: AuthUser) {
     return this.usersService.requestEmailVerification(current.userId);
   }
 
   @Public()
+  @AuthThrottle()
   @HttpCode(HttpStatus.OK)
   @Post('email/verify')
   verifyEmail(@Body() dto: VerifyEmailDto) {

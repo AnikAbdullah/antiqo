@@ -35,6 +35,7 @@ async function seed() {
       email: 'admin@antiqo.test',
       passwordHash: password,
       role: UserRole.ADMIN,
+      emailVerified: true,
     }),
   );
   const seller = await users.save(
@@ -43,6 +44,7 @@ async function seed() {
       email: 'seller@antiqo.test',
       passwordHash: password,
       role: UserRole.SELLER,
+      emailVerified: true,
     }),
   );
   const buyer = await users.save(
@@ -51,6 +53,7 @@ async function seed() {
       email: 'buyer@antiqo.test',
       passwordHash: password,
       role: UserRole.BUYER,
+      emailVerified: true,
     }),
   );
 

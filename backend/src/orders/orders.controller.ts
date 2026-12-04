@@ -10,6 +10,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { RequireVerifiedEmail } from '../common/decorators/require-verified-email.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
@@ -22,6 +23,7 @@ export class OrdersController {
 
   @Roles(UserRole.BUYER)
   @HttpCode(HttpStatus.CREATED)
+  @RequireVerifiedEmail()
   @Post('checkout')
   checkout(@CurrentUser() current: AuthUser, @Body() dto: CheckoutDto) {
     return this.ordersService.checkout(current.userId, dto);

@@ -33,6 +33,11 @@ export class User {
   @Column({ default: false })
   emailVerified: boolean;
 
+  // Part of every access token; bumping it signs the user out everywhere.
+  @Exclude()
+  @Column({ default: 0 })
+  tokenVersion: number;
+
   @CreateDateColumn()
   createdAt: Date;
 

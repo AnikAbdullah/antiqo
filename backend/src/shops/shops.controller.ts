@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
+import { RequireVerifiedEmail } from '../common/decorators/require-verified-email.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
@@ -21,6 +22,7 @@ import { UpdateShopDto } from './dto/update-shop.dto';
 export class ShopsController {
   constructor(private readonly shopsService: ShopsService) {}
 
+  @RequireVerifiedEmail()
   @Post('apply')
   apply(@CurrentUser() current: AuthUser, @Body() dto: CreateShopDto) {
     return this.shopsService.apply(current.userId, dto);
