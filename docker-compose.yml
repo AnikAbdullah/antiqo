@@ -59,6 +59,9 @@ services:
       SSLCOMMERZ_SANDBOX: "true"
       PAYMENT_EXPIRY_MINUTES: "30"
       COMMISSION_PERCENT: "10"
+      # AI assistant (Google Gemini). Put GEMINI_API_KEY in the same .env
+      # file; without it the AI features answer "turned off".
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
     command:
       - sh

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/AnikAbdullah/antiqo/actions/workflows/ci.yml/badge.svg)](https://github.com/AnikAbdullah/antiqo/actions/workflows/ci.yml)
 
-A multi-vendor marketplace for vintage products, built as a **NestJS + PostgreSQL REST API** with JWT auth and rotating refresh tokens, role-based access control, a transactional checkout with cash on delivery or online payment (SSLCommerz sandbox), an audit log, and Swagger docs.
+A multi-vendor marketplace for vintage products, built as a **NestJS + PostgreSQL REST API** with JWT auth and rotating refresh tokens, role-based access control, a transactional checkout with cash on delivery or online payment (SSLCommerz sandbox), realtime chat and support tickets over Socket.IO, product Q&A, in-app notifications, a Gemini-powered shopping assistant, an audit log, and Swagger docs.
 
 **Course:** CSC4161 — Advanced Programming in Web Technology · **Group 8, Section D**
 
@@ -16,6 +16,8 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 - **JWT** access tokens with rotating, reuse-detecting refresh tokens, **Argon2id** password hashing and global role guards
 - **helmet**, a CORS allow-list, rate limiting, validated config, and **sharp** image re-encoding for safe uploads
 - **SSLCommerz** sandbox payments (cards, bKash, Nagad) verified server-to-server, with refunds, idempotency keys and a scheduled expiry job
+- **Socket.IO** gateways for live chat (typing, read receipts, presence) and notifications, authenticated with the same JWT
+- **Google Gemini** (Gen AI SDK) with function calling over read-only, user-scoped tools, behind a provider interface
 - **class-validator** DTOs, a consistent response envelope, and **Swagger** at `/api/docs`
 - **Nodemailer** (Gmail SMTP) for verification, reset, order and return emails
 - **Docker Compose** for a one-command local stack, and **GitHub Actions** CI (lint, type-check, unit and end-to-end tests against PostgreSQL, migration drift check, Docker build)
@@ -32,6 +34,10 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 - **Accounts & security** — register / login with refresh tokens, logout (one device or all), email verification, password reset and change, profiles, and delivery addresses; strong-password rules, role-based access (buyer / seller / admin), rate limits, hashed one-time tokens, and an admin audit log of every change.
 - **Catalogue** — shops, categories, and products with image upload (checked, re-encoded to WebP with thumbnails, EXIF stripped), search, filter and pagination; admin moderation (hide / restore). Uploaded images are served from `/uploads`.
 - **Commerce** — cart, a transactional checkout with per-row stock locking and rollback, cash on delivery or online payment through the SSLCommerz sandbox (validated with the gateway, unpaid orders expire and release stock, late payments refunded automatically, `Idempotency-Key` support), the order lifecycle (confirm → ship → deliver), platform commission per order, and single-use price offers.
+- **Chat & support** — buyers message shops about a product or order, and buyers and sellers open support tickets that admins claim, answer and close from an inbox. Messages, typing, read receipts and presence are live over Socket.IO ([events](docs/realtime.md)).
+- **Product Q&A** — public questions and replies on each product, with a seller badge, edits for 15 minutes, soft delete, moderation by admins or the seller, and reports.
+- **Notifications** — in-app notifications for orders, payments, offers, returns, chat, tickets and comments, stored and pushed live.
+- **AI shopping assistant** — ask in plain language ("a brass lamp under ৳3000 in good condition", "where is my last order?"). Gemini answers using read-only tools over the real catalogue and only your own orders, streamed as it writes. Sellers also get an AI listing helper. Without a Gemini API key the AI features switch off cleanly.
 - **Trust & post-sale** — wishlists, purchase-verified reviews, listing reports, and returns with admin inspection and refunds (through the gateway for online orders, recorded as manual for cash), restocking resale-fit items.
 
 ## Roles
@@ -73,6 +79,8 @@ npm run seed             # optional: demo accounts + sample shop, products and o
 - **Health check:** http://localhost:3000/health (no token).
 - **Seeded logins** (password `Password123`, already email-verified): `admin@antiqo.test`, `seller@antiqo.test`, `buyer@antiqo.test`.
 - New accounts must verify their email before checkout or applying for a shop. For local email, run `docker compose up -d mailpit` and point `MAIL_HOST`/`MAIL_PORT` at `localhost:1025`; the inbox is at http://localhost:8025.
+
+To try the AI assistant, add a free Google AI Studio API key as `GEMINI_API_KEY` in the same place. See [AI shopping assistant](backend/README.md#ai-shopping-assistant-gemini).
 
 To try online payment, add your free SSLCommerz sandbox store id and password to `backend/.env` (or a `.env` next to `docker-compose.yml`), check out with `"paymentMethod": "online"`, and open the returned `gatewayUrl`. See [Online payment](backend/README.md#online-payment-sslcommerz-sandbox).
 

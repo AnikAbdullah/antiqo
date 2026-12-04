@@ -64,6 +64,11 @@ cp .env.example .env
 | `PAYMENT_RETURN_URL` | optional frontend page to send the buyer to after paying; without it the API shows a simple result page |
 | `PAYMENT_EXPIRY_MINUTES` | minutes an online order waits for payment before it is cancelled (default 30) |
 | `COMMISSION_PERCENT` | platform share of each order's items total (default 10) |
+| `CHAT_MESSAGE_LIMIT` | chat messages a user may send per minute (default 20) |
+| `COMMENT_THROTTLE_LIMIT` | comments and comment reports a user may post per minute (default 10) |
+| `GEMINI_API_KEY` | Google AI Studio API key for the AI assistant and listing helper; leave empty to turn them off |
+| `GEMINI_MODEL` | Gemini model name (default `gemini-flash-latest`) |
+| `AI_DAILY_LIMIT` / `AI_THROTTLE_LIMIT` | AI requests per user per 24 hours (default 50) and per minute (default 10) |
 | `DELIVERY_FEE` | default delivery fee (admin can override at runtime) |
 | `RETURN_WINDOW_DAYS` | days after delivery a buyer can request a return (default 7) |
 | `MAIL_HOST` / `MAIL_PORT` / `MAIL_SECURE` / `MAIL_USER` / `MAIL_PASS` / `MAIL_FROM` | SMTP settings (optional — email is best-effort) |
@@ -158,7 +163,7 @@ A new account starts as a buyer; applying for a shop and being approved by an ad
 - **Revocation:** access tokens carry a token version. Changing the password (`PATCH /users/me/password`), resetting it, being suspended, or logging out everywhere bumps the version, so older tokens stop working at once.
 - **One-time tokens:** password-reset, email-verification and refresh tokens are stored only as SHA-256 hashes, are single use, and requesting a new one cancels the old one.
 - **Account rules:** emails are case-insensitive, suspended accounts cannot log in, and checkout or applying for a shop needs a verified email.
-- **Rate limits:** 120 requests a minute per client in general and 10 a minute on login, register, refresh and the password/verification routes. Over the limit the API answers `429` with a `Retry-After` header.
+- **Rate limits:** 120 requests a minute per client in general and 10 a minute on login, register, refresh and the password/verification routes. Posting comments and calling the AI features also have their own per-minute limits, and chat messages are limited per user across sockets and REST. Over the limit the API answers `429` (with a `Retry-After` header on HTTP).
 - **HTTP hardening:** helmet security headers, a CORS allow-list, and a 100 KB limit on JSON bodies.
 - **Uploads:** product images must be JPEG, PNG or WebP up to 5 MB. The real type is checked by decoding the file, and every image is re-encoded to WebP (max 1600 px, plus a 400 px thumbnail) under a random name, which strips EXIF/GPS data. Up to 8 images per product; `DELETE /products/:id/images/:imageId` removes one.
 - **Audit log:** every create, update and delete request is written to the `audit_logs` table with the actor, route, target id, status, request id and the request body (passwords and tokens masked). Admins read it at `GET /admin/audit-logs` (filters: `actorId`, `action`, `success`, `from`, `to`).
@@ -178,6 +183,36 @@ Cash on delivery stays the default. Online payment goes through the free **SSLCo
 - **IPN (optional):** the gateway can also notify `POST /payments/sslcommerz/ipn` server-to-server. That needs a public URL, so for a local demo run a tunnel (`cloudflared tunnel --url http://localhost:3000`) and set `PAYMENT_IPN_URL` to `<tunnel>/payments/sslcommerz/ipn`. Repeated notifications change nothing.
 - **Admin views:** `GET /admin/payments` and `GET /admin/refunds` (filters `status`, `orderId`).
 - Sellers only see an online order once it is paid.
+
+## Realtime chat and support tickets
+
+Buyers can message a shop, and buyers or sellers can open a support ticket with the admin team. Both kinds of chat use one engine with REST endpoints for history plus a Socket.IO namespace `/chat` for live messages, typing, read receipts and presence. The socket events are described in [docs/realtime.md](../docs/realtime.md).
+
+- **Shop chat:** `POST /conversations` with `{ productId }`, `{ orderId }` or `{ shopId }` (and an optional first `message`) starts the chat, or reuses it. There is one chat per buyer, shop and product, plus one general chat per shop. Only the buyer and the shop's seller can see it.
+- **Support:** `POST /support/tickets` with `{ subject, message, orderId? }`. Every admin is notified. The first admin to reply takes the ticket. Admins work from `GET /admin/support?status=&assigned=me|none|any` and use `PATCH /admin/support/:id/assign` and `PATCH /admin/support/:id/status` (`open` / `pending` / `closed`). A closed ticket is read-only until its owner calls `PATCH /support/tickets/:id/reopen`.
+- **Reading:** `GET /conversations` lists your chats with the last message and unread count. `GET /conversations/:id/messages?before=&limit=` pages back through history by cursor. `PATCH /conversations/:id/read` marks the chat read. `POST /conversations/:id/messages` sends without a socket.
+- **Rules:** plain text up to 2,000 characters (tags stripped), 20 messages a minute per user, and anyone outside the conversation gets `404`.
+
+## Product questions and comments
+
+- `GET /products/:id/comments` is public: questions newest first, each with its replies, paginated.
+- `POST /products/:id/comments` with `{ body, parentId? }` needs a login and a verified email. There is one level of replies. The product's seller is notified of new questions, and the asker is notified of replies. Replies from the seller carry `author.isSeller: true`.
+- `PATCH /comments/:id` lets the author edit within 15 minutes. `DELETE /comments/:id` (author or admin) is a soft delete: a deleted question that has replies stays as "removed" so the thread still makes sense.
+- `PATCH /comments/:id/hide` and `/unhide` can be used by an admin or the product's seller. `POST /comments/:id/report` files a report that admins see in `GET /reports`.
+
+## Notifications
+
+In-app notifications for new orders, payments, order status changes, offers, returns, chat messages, support tickets and comments. `GET /notifications?unread=true` lists them, `GET /notifications/unread-count` gives the count, and `PATCH /notifications/:id/read` and `PATCH /notifications/read-all` mark them read. Connected clients get them live on the Socket.IO namespace `/notifications` ([docs/realtime.md](../docs/realtime.md)).
+
+## AI shopping assistant (Gemini)
+
+A chat assistant, powered by Google Gemini, that answers questions about the catalogue, the signed-in user's own orders and the store policies.
+
+- **Turning it on:** create an API key in [Google AI Studio](https://aistudio.google.com/apikey) (the free tier is enough) and set `GEMINI_API_KEY`. A Gemini app subscription does not include API access. Without a key, `GET /assistant/status` reports `enabled: false` and the AI endpoints answer `503` "turned off". The rest of the app is unaffected.
+- **Asking:** `POST /assistant/chat` with `{ message, conversationId? }` returns the answer. `POST /assistant/chat/stream` returns the same answer as server-sent events (`start`, `tool`, `delta`, `done`, `error`). Chats are saved, and `GET`/`DELETE /assistant/conversations/:id` read or remove them.
+- **How it works:** Gemini function calling. The API sends the conversation and a list of read-only tools: `search_products`, `get_product`, `compare_products`, `list_my_orders`, `get_order_status` and `get_policies`. When the model asks for a tool, the API checks the arguments, runs the tool and sends the result back, for at most 4 rounds and 6 tool calls per answer. The model sits behind an `AiProvider` interface (`ai/providers`), so another vendor would be one new class.
+- **Guardrails:** the tools only read. Order tools use the user id from the token, never one from the model, so another user's order looks like a missing one. A system prompt keeps the assistant on Antiqo topics. Each user gets 50 AI requests per 24 hours (`AI_DAILY_LIMIT`). When Gemini is rate limited, the API answers "busy, try again shortly" with `503`, and failed requests do not count against the limit.
+- **Listing helper for sellers:** `POST /seller/products/ai-draft` with `{ title, condition, notes? }` returns a suggested title, description, tags and category. Gemini returns JSON that must match a schema, and the API checks it again before returning it.
 
 ## Key flows
 
@@ -229,6 +264,8 @@ src/
   shops/ products/ categories/   catalogue
   cart/ orders/ offers/          commerce
   payments/ idempotency/         online payment, refunds, idempotency keys
+  chat/ comments/ notifications/ realtime/   chat & support, product Q&A, notifications, socket auth
+  ai/                            Gemini assistant and listing helper
   wishlists/ reviews/ reports/ returns/   trust & post-sale
   mail/ settings/ audit/         admin & infrastructure
   common/                        enums, guards, decorators, interceptors, filters, middleware
