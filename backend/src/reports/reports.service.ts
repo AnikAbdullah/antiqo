@@ -32,7 +32,7 @@ export class ReportsService {
 
   findAll() {
     return this.reports.find({
-      relations: { reporter: true, product: true },
+      relations: { reporter: true, product: true, comment: true },
       order: { createdAt: 'DESC' },
     });
   }
