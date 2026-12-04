@@ -143,6 +143,26 @@ class EnvironmentVariables {
   @IsInt()
   @Min(1)
   COMMENT_THROTTLE_LIMIT?: number;
+
+  @IsOptional()
+  @IsString()
+  GEMINI_API_KEY?: string;
+
+  @IsOptional()
+  @Matches(/^[a-z0-9][a-z0-9.-]*$/, {
+    message: 'GEMINI_MODEL must be a model name such as gemini-flash-latest',
+  })
+  GEMINI_MODEL?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  AI_DAILY_LIMIT?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  AI_THROTTLE_LIMIT?: number;
 }
 
 export function validateEnv(config: Record<string, unknown>) {
