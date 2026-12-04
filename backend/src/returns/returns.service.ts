@@ -14,6 +14,8 @@ import { PaymentStatus } from '../common/enums/payment-status.enum';
 import { ReturnStatus } from '../common/enums/return-status.enum';
 import { fromPaisa, toPaisa } from '../common/utils/money.util';
 import { MailService } from '../mail/mail.service';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Order } from '../orders/entities/order.entity';
 import { OrderItem } from '../orders/entities/order-item.entity';
 import { PaymentsService } from '../payments/payments.service';
@@ -40,6 +42,7 @@ export class ReturnsService {
     private readonly dataSource: DataSource,
     private readonly mail: MailService,
     private readonly payments: PaymentsService,
+    private readonly notifications: NotificationsService,
     config: ConfigService,
   ) {
     this.windowDays = Number(config.get<string>('RETURN_WINDOW_DAYS') ?? '7');
@@ -77,9 +80,17 @@ export class ReturnsService {
         'A return has already been requested for this order.',
       );
     }
-    return this.returns.save(
+    const saved = await this.returns.save(
       this.returns.create({ orderId: dto.orderId, reason: dto.reason.trim() }),
     );
+    await this.notifications.notifyAdmins({
+      type: NotificationType.RETURN_REQUESTED,
+      title: `Return requested for order #${order.id}`,
+      body: (saved.reason ?? 'No reason given.').slice(0, 200),
+      link: `/admin/returns/${saved.id}`,
+      data: { returnId: saved.id, orderId: order.id },
+    });
+    return saved;
   }
 
   async inspect(id: number, dto: InspectReturnDto) {
@@ -199,5 +210,15 @@ export class ReturnsService {
     if (buyer) {
       await this.mail.sendReturnUpdate(buyer.email, returnId, status);
     }
+    await this.notifications.notify(order.buyerId, {
+      type: NotificationType.RETURN_UPDATE,
+      title: `Return #${returnId} ${status}`,
+      body:
+        status === 'refunded'
+          ? 'Your refund has been sent.'
+          : 'We have inspected the item you sent back.',
+      link: `/orders/${orderId}`,
+      data: { returnId, orderId, status },
+    });
   }
 }

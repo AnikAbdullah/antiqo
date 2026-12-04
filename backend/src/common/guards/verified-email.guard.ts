@@ -17,6 +17,9 @@ export class VerifiedEmailGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
+    if (context.getType() !== 'http') {
+      return true;
+    }
     const required = this.reflector.getAllAndOverride<boolean>(
       REQUIRE_VERIFIED_EMAIL_KEY,
       [context.getHandler(), context.getClass()],

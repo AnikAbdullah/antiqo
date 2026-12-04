@@ -15,6 +15,8 @@ import { PaginatedResult } from '../common/interfaces/paginated-result.interface
 import { fromPaisa, toPaisa } from '../common/utils/money.util';
 import { Product } from '../products/entities/product.entity';
 import { Shop } from '../shops/entities/shop.entity';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Offer } from './entities/offer.entity';
 import { OffersQueryDto } from './dto/offers-query.dto';
 import { SubmitOfferDto } from './dto/submit-offer.dto';
@@ -33,6 +35,7 @@ export class OffersService {
     private readonly shops: Repository<Shop>,
     @InjectRepository(CartItem)
     private readonly cartItems: Repository<CartItem>,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async submit(buyerId: number, dto: SubmitOfferDto) {
@@ -79,7 +82,7 @@ export class OffersService {
       );
     }
 
-    return this.offers.save(
+    const saved = await this.offers.save(
       this.offers.create({
         buyerId,
         productId: product.id,
@@ -87,6 +90,14 @@ export class OffersService {
         price: fromPaisa(offered),
       }),
     );
+    await this.notifications.notify(product.shop.sellerId, {
+      type: NotificationType.OFFER_NEW,
+      title: `New offer on ${product.title}`,
+      body: `৳${saved.price} each for ${saved.quantity} (list price ৳${product.price}).`,
+      link: `/seller/offers/${saved.id}`,
+      data: { offerId: saved.id, productId: product.id },
+    });
+    return saved;
   }
 
   async listMine(
@@ -136,7 +147,9 @@ export class OffersService {
     }
     offer.status = OfferStatus.ACCEPTED;
     offer.expiresAt = new Date(Date.now() + ACCEPTANCE_WINDOW_MS);
-    return this.offers.save(offer);
+    const saved = await this.offers.save(offer);
+    await this.notifyBuyer(saved, 'accepted');
+    return saved;
   }
 
   async reject(sellerId: number, id: number) {
@@ -145,7 +158,22 @@ export class OffersService {
       throw new BadRequestException('Only a pending offer can be rejected.');
     }
     offer.status = OfferStatus.REJECTED;
-    return this.offers.save(offer);
+    const saved = await this.offers.save(offer);
+    await this.notifyBuyer(saved, 'rejected');
+    return saved;
+  }
+
+  private async notifyBuyer(offer: Offer, outcome: 'accepted' | 'rejected') {
+    await this.notifications.notify(offer.buyerId, {
+      type: NotificationType.OFFER_ANSWERED,
+      title: `Your offer on ${offer.product.title} was ${outcome}`,
+      body:
+        outcome === 'accepted'
+          ? `Add it to your cart at ৳${offer.price} before ${offer.expiresAt?.toISOString() ?? 'it expires'}.`
+          : 'The seller turned it down. You can make a new offer.',
+      link: `/offers/${offer.id}`,
+      data: { offerId: offer.id, status: outcome },
+    });
   }
 
   async applyToCart(buyerId: number, id: number) {

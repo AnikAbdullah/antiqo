@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { MailModule } from '../mail/mail.module';
 import { Order } from '../orders/entities/order.entity';
 import { OrderItem } from '../orders/entities/order-item.entity';
+import { Shop } from '../shops/entities/shop.entity';
 import { User } from '../users/entities/user.entity';
 import { AdminPaymentsController } from './admin-payments.controller';
 import { Payment } from './entities/payment.entity';
@@ -14,7 +15,7 @@ import { SslcommerzController } from './sslcommerz.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Payment, Refund, Order, OrderItem, User]),
+    TypeOrmModule.forFeature([Payment, Refund, Order, OrderItem, User, Shop]),
     MailModule,
   ],
   controllers: [SslcommerzController, AdminPaymentsController],

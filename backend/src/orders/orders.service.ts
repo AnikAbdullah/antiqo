@@ -31,8 +31,17 @@ import { CheckoutDto } from './dto/checkout.dto';
 import { SellerOrdersQueryDto } from './dto/seller-orders-query.dto';
 import { OrderItem } from './entities/order-item.entity';
 import { CancelledBy, Order } from './entities/order.entity';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
 import { cancelLockedOrder } from './order-release';
 import { assertCanMove } from './order-state';
+
+const STATUS_MESSAGES: Partial<Record<OrderStatus, string>> = {
+  [OrderStatus.CONFIRMED]:
+    'The seller confirmed your order and is preparing it.',
+  [OrderStatus.SHIPPED]: 'Your order is on its way.',
+  [OrderStatus.DELIVERED]: 'Your order was delivered. Enjoy it!',
+};
 
 @Injectable()
 export class OrdersService {
@@ -55,6 +64,7 @@ export class OrdersService {
     private readonly mail: MailService,
     private readonly settings: SettingsService,
     private readonly payments: PaymentsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async checkout(buyerId: number, dto: CheckoutDto) {
@@ -205,6 +215,13 @@ export class OrdersService {
         placed.total,
       );
     }
+    await this.notifySeller(placed.shopId, {
+      type: NotificationType.ORDER_PLACED,
+      title: `New order #${placed.id}`,
+      body: `A cash-on-delivery order for ৳${placed.total} is waiting for you to confirm.`,
+      link: `/seller/orders/${placed.id}`,
+      data: { orderId: placed.id },
+    });
     return placed;
   }
 
@@ -359,6 +376,7 @@ export class OrdersService {
     if (wasAwaitingPayment) {
       await this.payments.closeOpenAttempts(cancelled.id);
     }
+    await this.notifyCancelled(cancelled, by, wasAwaitingPayment);
     if (!wasPaidOnline) {
       return cancelled;
     }
@@ -403,7 +421,50 @@ export class OrdersService {
         'This order changed in the meantime. Refresh and try again.',
       );
     }
+    await this.notifications.notify(order.buyerId, {
+      type: NotificationType.ORDER_STATUS,
+      title: `Order #${order.id} ${to}`,
+      body: STATUS_MESSAGES[to] ?? `Your order is now ${to}.`,
+      link: `/orders/${order.id}`,
+      data: { orderId: order.id, status: to },
+    });
     return this.orders.findOneOrFail({ where: { id: order.id } });
+  }
+
+  private async notifyCancelled(
+    order: Order,
+    by: CancelledBy,
+    wasAwaitingPayment: boolean,
+  ) {
+    const notice = {
+      type: NotificationType.ORDER_CANCELLED,
+      title: `Order #${order.id} cancelled`,
+      link: `/orders/${order.id}`,
+      data: { orderId: order.id, cancelledBy: by },
+    };
+    if (by === 'seller') {
+      await this.notifications.notify(order.buyerId, {
+        ...notice,
+        body: 'The seller could not take this order. Any payment is refunded.',
+      });
+    } else if (!wasAwaitingPayment) {
+      // The seller never saw an unpaid order, so there is nothing to tell them.
+      await this.notifySeller(order.shopId, {
+        ...notice,
+        body: 'The buyer cancelled this order. Its stock is back on sale.',
+        link: `/seller/orders/${order.id}`,
+      });
+    }
+  }
+
+  private async notifySeller(
+    shopId: number,
+    notice: Parameters<NotificationsService['notify']>[1],
+  ) {
+    const shop = await this.shops.findOne({ where: { id: shopId } });
+    if (shop) {
+      await this.notifications.notify(shop.sellerId, notice);
+    }
   }
 
   private itemsOf(orderId: number) {

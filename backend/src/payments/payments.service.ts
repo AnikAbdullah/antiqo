@@ -29,6 +29,9 @@ import { PaginatedResult } from '../common/interfaces/paginated-result.interface
 import { fromPaisa, toPaisa } from '../common/utils/money.util';
 import { createToken } from '../common/utils/token.util';
 import { MailService } from '../mail/mail.service';
+import { NotificationType } from '../notifications/notification-types';
+import { NotificationsService } from '../notifications/notifications.service';
+import { Shop } from '../shops/entities/shop.entity';
 import { Order } from '../orders/entities/order.entity';
 import { OrderItem } from '../orders/entities/order-item.entity';
 import { cancelLockedOrder } from '../orders/order-release';
@@ -77,6 +80,9 @@ export class PaymentsService {
     private readonly provider: PaymentProvider,
     private readonly dataSource: DataSource,
     private readonly mail: MailService,
+    private readonly notifications: NotificationsService,
+    @InjectRepository(Shop)
+    private readonly shops: Repository<Shop>,
     config: ConfigService,
   ) {
     this.expiryMinutes = Number(config.get('PAYMENT_EXPIRY_MINUTES') ?? 30);
@@ -398,6 +404,26 @@ export class PaymentsService {
     if (order && buyer) {
       await this.mail.sendOrderConfirmation(buyer.email, order.id, order.total);
     }
+    if (!order) {
+      return;
+    }
+    await this.notifications.notify(order.buyerId, {
+      type: NotificationType.PAYMENT_CONFIRMED,
+      title: `Payment received for order #${order.id}`,
+      body: `We received ৳${order.total}. The seller will confirm your order next.`,
+      link: `/orders/${order.id}`,
+      data: { orderId: order.id },
+    });
+    const shop = await this.shops.findOne({ where: { id: order.shopId } });
+    if (shop) {
+      await this.notifications.notify(shop.sellerId, {
+        type: NotificationType.ORDER_PLACED,
+        title: `New paid order #${order.id}`,
+        body: `An order for ৳${order.total} was paid online and is waiting for you to confirm.`,
+        link: `/seller/orders/${order.id}`,
+        data: { orderId: order.id },
+      });
+    }
   }
 
   // ---------- expiry
@@ -419,6 +445,13 @@ export class PaymentsService {
     for (const order of overdue) {
       if (await this.expireOne(order)) {
         expired++;
+        await this.notifications.notify(order.buyerId, {
+          type: NotificationType.ORDER_CANCELLED,
+          title: `Order #${order.id} cancelled`,
+          body: 'Payment was not received in time, so the items went back on sale.',
+          link: `/orders/${order.id}`,
+          data: { orderId: order.id, cancelledBy: 'system' },
+        });
       }
     }
     if (expired > 0) {

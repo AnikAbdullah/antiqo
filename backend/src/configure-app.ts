@@ -5,6 +5,7 @@ import { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { requestId } from './common/middleware/request-id.middleware';
+import { SocketIoAdapter } from './realtime/socket-io.adapter';
 
 const DEFAULT_CORS_ORIGINS = ['http://localhost:3000', 'http://localhost:5173'];
 const BODY_LIMIT = '100kb';
@@ -34,8 +35,9 @@ export function configureApp(app: NestExpressApplication) {
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     }),
   );
+  const origins = corsOrigins(config.get<string>('CORS_ORIGINS'));
   app.enableCors({
-    origin: corsOrigins(config.get<string>('CORS_ORIGINS')),
+    origin: origins,
     credentials: true,
     exposedHeaders: ['X-Request-Id', 'Retry-After'],
   });
@@ -61,4 +63,5 @@ export function configureApp(app: NestExpressApplication) {
     }),
   );
   app.useGlobalFilters(new AllExceptionsFilter());
+  app.useWebSocketAdapter(new SocketIoAdapter(app, origins));
 }

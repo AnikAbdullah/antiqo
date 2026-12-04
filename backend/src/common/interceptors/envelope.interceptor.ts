@@ -28,6 +28,10 @@ function isPaginated(value: unknown): value is PaginatedShape {
 @Injectable()
 export class EnvelopeInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+    // Socket acknowledgements have their own shape (see ws-response.ts).
+    if (context.getType() !== 'http') {
+      return next.handle();
+    }
     return next.handle().pipe(
       map((payload: unknown) => {
         if (isPaginated(payload)) {
