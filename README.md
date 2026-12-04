@@ -32,13 +32,14 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 ## Features
 
 - **Accounts & security** — register / login with refresh tokens, logout (one device or all), email verification, password reset and change, profiles, and delivery addresses; strong-password rules, role-based access (buyer / seller / admin), rate limits, hashed one-time tokens, and an admin audit log of every change.
-- **Catalogue** — shops, categories, and products with image upload (checked, re-encoded to WebP with thumbnails, EXIF stripped), search, filter and pagination; admin moderation (hide / restore). Uploaded images are served from `/uploads`.
+- **Catalogue** — shops with ratings from reviews, two-level categories with slugs, and products with a description, era, year, materials, dimensions and authenticity notes. Up to 8 photos per product in a seller-chosen order (checked, re-encoded to WebP with thumbnails, EXIF stripped). PostgreSQL full-text search with typo tolerance (trigram matching), filters for category, shop, condition, price and stock, and sorting by relevance, newest, price or rating. Uploaded images are served from `/uploads`.
 - **Commerce** — cart, a transactional checkout with per-row stock locking and rollback, cash on delivery or online payment through the SSLCommerz sandbox (validated with the gateway, unpaid orders expire and release stock, late payments refunded automatically, `Idempotency-Key` support), the order lifecycle (confirm → ship → deliver), platform commission per order, and single-use price offers.
 - **Chat & support** — buyers message shops about a product or order, and buyers and sellers open support tickets that admins claim, answer and close from an inbox. Messages, typing, read receipts and presence are live over Socket.IO ([events](docs/realtime.md)).
 - **Product Q&A** — public questions and replies on each product, with a seller badge, edits for 15 minutes, soft delete, moderation by admins or the seller, and reports.
 - **Notifications** — in-app notifications for orders, payments, offers, returns, chat, tickets and comments, stored and pushed live.
 - **AI shopping assistant** — ask in plain language ("a brass lamp under ৳3000 in good condition", "where is my last order?"). Gemini answers using read-only tools over the real catalogue and only your own orders, streamed as it writes. Sellers also get an AI listing helper. Without a Gemini API key the AI features switch off cleanly.
-- **Trust & post-sale** — wishlists, purchase-verified reviews, listing reports, and returns with admin inspection and refunds (through the gateway for online orders, recorded as manual for cash), restocking resale-fit items.
+- **Trust & post-sale** — wishlists, purchase-verified reviews, and returns with admin inspection and refunds (through the gateway for online orders, recorded as manual for cash), restocking resale-fit items. Listings and comments can be reported once per person; an admin dismisses a report, takes the item down, or also suspends the seller or author, and everyone involved is notified.
+- **Admin panel API** — a dashboard of counts (users, shops, products, orders by status, sales, and what needs attention) and paged, filterable lists of users, shop applications, orders, products, reports, payments and refunds.
 
 ## Roles
 
