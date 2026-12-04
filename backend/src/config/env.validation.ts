@@ -133,6 +133,11 @@ class EnvironmentVariables {
   @Min(0)
   @Max(50)
   COMMISSION_PERCENT?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  CHAT_MESSAGE_LIMIT?: number;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

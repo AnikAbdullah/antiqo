@@ -1,0 +1,94 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import { UserRole } from '../common/enums/user-role.enum';
+import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { ChatService } from './chat.service';
+import {
+  ConversationsQueryDto,
+  MessagesQueryDto,
+  OpenTicketDto,
+  SendMessageDto,
+  StartConversationDto,
+} from './dto/chat.dto';
+
+@Controller()
+export class ConversationsController {
+  constructor(private readonly chat: ChatService) {}
+
+  @Roles(UserRole.BUYER)
+  @Post('conversations')
+  start(@CurrentUser() current: AuthUser, @Body() dto: StartConversationDto) {
+    return this.chat.startShopChat(current, dto);
+  }
+
+  @Roles(UserRole.BUYER, UserRole.SELLER)
+  @Post('support/tickets')
+  openTicket(@CurrentUser() current: AuthUser, @Body() dto: OpenTicketDto) {
+    return this.chat.openTicket(current, dto);
+  }
+
+  @Roles(UserRole.BUYER, UserRole.SELLER)
+  @Patch('support/tickets/:id/reopen')
+  reopen(
+    @CurrentUser() current: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.chat.reopen(current, id);
+  }
+
+  @Get('conversations')
+  list(
+    @CurrentUser() current: AuthUser,
+    @Query() query: ConversationsQueryDto,
+  ) {
+    return this.chat.listMine(current, query);
+  }
+
+  @Get('conversations/:id')
+  getOne(
+    @CurrentUser() current: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.chat.view(current, id);
+  }
+
+  @Get('conversations/:id/messages')
+  messages(
+    @CurrentUser() current: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: MessagesQueryDto,
+  ) {
+    return this.chat.history(current, id, query);
+  }
+
+  // REST twin of the `message:send` socket event, for clients without a socket.
+  @Post('conversations/:id/messages')
+  send(
+    @CurrentUser() current: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SendMessageDto,
+  ) {
+    return this.chat.send(current, id, dto.body);
+  }
+
+  @HttpCode(HttpStatus.OK)
+  @Patch('conversations/:id/read')
+  read(
+    @CurrentUser() current: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.chat.markRead(current, id);
+  }
+}
