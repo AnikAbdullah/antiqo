@@ -1,11 +1,12 @@
 import { applyDecorators } from '@nestjs/common';
 import { Matches } from 'class-validator';
+import {
+  STRONG_PASSWORD_MESSAGE,
+  STRONG_PASSWORD_PATTERN,
+} from './password-rules';
 
 export function StrongPassword() {
   return applyDecorators(
-    Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,72}$/, {
-      message:
-        'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, a number and a special character.',
-    }),
+    Matches(STRONG_PASSWORD_PATTERN, { message: STRONG_PASSWORD_MESSAGE }),
   );
 }
