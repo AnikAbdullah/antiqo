@@ -137,12 +137,18 @@ export class MailService {
   sendVerificationEmail(to: string, token: string) {
     const link = `${this.appUrl}/verify-email?token=${encodeURIComponent(token)}`;
     const inner =
-      this.paragraph('Welcome to Antiqo! One quick step to confirm it is you.') +
-      this.paragraph('Tap the button below to verify your email address. This link stays valid for 24 hours.') +
+      this.paragraph(
+        'Welcome to Antiqo! One quick step to confirm it is you.',
+      ) +
+      this.paragraph(
+        'Tap the button below to verify your email address. This link stays valid for 24 hours.',
+      ) +
       this.button('Verify my email', link) +
       this.tokenBox('Or use this verification token', token) +
       this.fallbackLink(link) +
-      this.paragraph('If you did not create an Antiqo account, you can safely ignore this message.');
+      this.paragraph(
+        'If you did not create an Antiqo account, you can safely ignore this message.',
+      );
     return this.send(
       to,
       'Verify your Antiqo email',
@@ -153,12 +159,18 @@ export class MailService {
   sendPasswordResetEmail(to: string, token: string) {
     const link = `${this.appUrl}/reset-password?token=${encodeURIComponent(token)}`;
     const inner =
-      this.paragraph('We received a request to reset the password on your Antiqo account.') +
-      this.paragraph('Tap the button below to choose a new password. For your security, this link expires in 1 hour.') +
+      this.paragraph(
+        'We received a request to reset the password on your Antiqo account.',
+      ) +
+      this.paragraph(
+        'Tap the button below to choose a new password. For your security, this link expires in 1 hour.',
+      ) +
       this.button('Reset my password', link) +
       this.tokenBox('Or use this reset token', token) +
       this.fallbackLink(link) +
-      this.paragraph('Did not request this? No action is needed — your password stays the same.');
+      this.paragraph(
+        'Did not request this? No action is needed — your password stays the same.',
+      );
     return this.send(
       to,
       'Reset your Antiqo password',
@@ -169,7 +181,9 @@ export class MailService {
   sendWelcomeEmail(to: string, name: string) {
     const inner =
       this.paragraph(`Hi ${name},`) +
-      this.paragraph('Your Antiqo account is ready. Explore a curated marketplace of vintage pieces, place offers, and track every order from checkout to doorstep.') +
+      this.paragraph(
+        'Your Antiqo account is ready. Explore a curated marketplace of vintage pieces, place offers, and track every order from checkout to doorstep.',
+      ) +
       this.button('Start exploring', this.appUrl) +
       this.paragraph('Happy hunting for timeless finds.');
     return this.send(
@@ -182,14 +196,18 @@ export class MailService {
   sendOrderConfirmation(to: string, orderId: number, total: string) {
     const link = `${this.appUrl}/orders/${orderId}`;
     const inner =
-      this.paragraph('Thanks for shopping with Antiqo — your order is confirmed.') +
+      this.paragraph(
+        'Thanks for shopping with Antiqo — your order is confirmed.',
+      ) +
       this.detailTable(
         this.detailRow('Order number', `#${orderId}`) +
           this.detailRow('Order total', total) +
           this.detailRow('Status', 'Placed'),
       ) +
       this.button('View your order', link) +
-      this.paragraph('We will email you with each update as your order moves along.');
+      this.paragraph(
+        'We will email you with each update as your order moves along.',
+      );
     return this.send(
       to,
       `Your Antiqo order #${orderId}`,

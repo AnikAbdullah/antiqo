@@ -14,9 +14,14 @@ describe('AppController', () => {
     appController = app.get<AppController>(AppController);
   });
 
-  describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
-    });
+  it('describes the API on the root route', () => {
+    expect(appController.getHello()).toContain('Antiqo API is running');
+  });
+
+  it('reports health with status, uptime and timestamp', () => {
+    const health = appController.getHealth();
+    expect(health.status).toBe('ok');
+    expect(health.uptime).toBeGreaterThanOrEqual(0);
+    expect(Number.isNaN(Date.parse(health.timestamp))).toBe(false);
   });
 });
