@@ -1,15 +1,19 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, Repository } from 'typeorm';
+import { ProductStatus } from '../common/enums/product-status.enum';
+import { slugify } from '../common/utils/slug';
 import { Product } from '../products/entities/product.entity';
 import { Category } from './entities/category.entity';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
+// Categories are two levels deep: top-level ones and their subcategories.
 @Injectable()
 export class CategoriesService {
   constructor(
@@ -20,20 +24,66 @@ export class CategoriesService {
   ) {}
 
   async create(dto: CreateCategoryDto) {
-    const taken = await this.categories.findOne({ where: { name: dto.name } });
-    if (taken) {
-      throw new ConflictException('A category with this name already exists.');
+    const name = dto.name.trim();
+    let slug = dto.slug ?? slugify(name);
+    if (/^\d+$/.test(slug)) {
+      slug = `category-${slug}`;
     }
-    const category = this.categories.create({ name: dto.name });
-    return this.categories.save(category);
+    if (!slug) {
+      throw new BadRequestException(
+        'Give the category a slug; its name has no letters or digits to make one from.',
+      );
+    }
+    await this.assertFree({ name, slug });
+    const parentId = dto.parentId ?? null;
+    if (parentId !== null) {
+      await this.assertCanBeParent(parentId);
+    }
+    return this.categories.save(
+      this.categories.create({ name, slug, parentId }),
+    );
   }
 
-  findAll() {
-    return this.categories.find({ order: { name: 'ASC' } });
+  // The whole tree: top-level categories with their subcategories, and how
+  // many products are on sale in each (subcategories included in the
+  // parent's total).
+  async findAll() {
+    const [all, counts] = await Promise.all([
+      this.categories.find({ order: { name: 'ASC' } }),
+      this.products
+        .createQueryBuilder('p')
+        .select('p.categoryId', 'categoryId')
+        .addSelect('COUNT(*)', 'count')
+        .where('p.status = :active', { active: ProductStatus.ACTIVE })
+        .groupBy('p.categoryId')
+        .getRawMany<{ categoryId: number; count: string }>(),
+    ]);
+    const countOf = (id: number) =>
+      Number(counts.find((c) => Number(c.categoryId) === id)?.count ?? 0);
+    return all
+      .filter((c) => c.parentId === null)
+      .map((parent) => {
+        const children = all
+          .filter((c) => c.parentId === parent.id)
+          .map((child) => ({ ...child, productCount: countOf(child.id) }));
+        return {
+          ...parent,
+          productCount:
+            countOf(parent.id) +
+            children.reduce((sum, c) => sum + c.productCount, 0),
+          children,
+        };
+      });
   }
 
-  async findOne(id: number) {
-    const category = await this.categories.findOne({ where: { id } });
+  // By id or by slug, with its parent and subcategories.
+  async findOne(key: string | number) {
+    const id = typeof key === 'number' ? key : Number(key);
+    const category = await this.categories.findOne({
+      where: Number.isInteger(id) && id > 0 ? { id } : { slug: String(key) },
+      relations: { parent: true, children: true },
+      order: { children: { name: 'ASC' } },
+    });
     if (!category) {
       throw new NotFoundException('Category not found.');
     }
@@ -41,30 +91,90 @@ export class CategoriesService {
   }
 
   async update(id: number, dto: UpdateCategoryDto) {
-    const category = await this.findOne(id);
-    if (dto.name !== undefined) {
-      const taken = await this.categories.findOne({
-        where: { name: dto.name, id: Not(id) },
-      });
-      if (taken) {
-        throw new ConflictException(
-          'A category with this name already exists.',
-        );
-      }
-      category.name = dto.name;
+    const category = await this.categories.findOne({ where: { id } });
+    if (!category) {
+      throw new NotFoundException('Category not found.');
     }
-    return this.categories.save(category);
+    const name = dto.name?.trim();
+    await this.assertFree({ name, slug: dto.slug }, id);
+    if (name !== undefined) {
+      category.name = name;
+    }
+    if (dto.slug !== undefined) {
+      category.slug = dto.slug;
+    }
+    if (dto.parentId !== undefined && dto.parentId !== category.parentId) {
+      if (dto.parentId !== null) {
+        if (dto.parentId === id) {
+          throw new BadRequestException('A category cannot be its own parent.');
+        }
+        await this.assertCanBeParent(dto.parentId);
+        const children = await this.categories.count({
+          where: { parentId: id },
+        });
+        if (children > 0) {
+          throw new BadRequestException(
+            'This category has subcategories, so it cannot become one.',
+          );
+        }
+      }
+      category.parentId = dto.parentId;
+    }
+    // Keep the loaded relation from overriding parentId on save.
+    return this.categories.save({ ...category, parent: undefined });
   }
 
   async remove(id: number) {
-    const category = await this.findOne(id);
-    const inUse = await this.products.count({ where: { categoryId: id } });
+    const category = await this.categories.findOne({ where: { id } });
+    if (!category) {
+      throw new NotFoundException('Category not found.');
+    }
+    const [inUse, children] = await Promise.all([
+      this.products.count({ where: { categoryId: id } }),
+      this.categories.count({ where: { parentId: id } }),
+    ]);
     if (inUse > 0) {
       throw new ConflictException(
         `This category still has ${inUse} product(s). Move them to another category first.`,
       );
     }
+    if (children > 0) {
+      throw new ConflictException(
+        `This category still has ${children} subcategory(ies). Move or delete them first.`,
+      );
+    }
     await this.categories.remove(category);
     return { deleted: true };
+  }
+
+  private async assertFree(
+    { name, slug }: { name?: string; slug?: string },
+    exceptId?: number,
+  ) {
+    const other = exceptId ? { id: Not(exceptId) } : {};
+    if (
+      name !== undefined &&
+      (await this.categories.exists({ where: { name, ...other } }))
+    ) {
+      throw new ConflictException('A category with this name already exists.');
+    }
+    if (
+      slug !== undefined &&
+      (await this.categories.exists({ where: { slug, ...other } }))
+    ) {
+      throw new ConflictException('A category with this slug already exists.');
+    }
+  }
+
+  private async assertCanBeParent(parentId: number) {
+    const parent = await this.categories.findOne({ where: { id: parentId } });
+    if (!parent) {
+      throw new NotFoundException('Parent category not found.');
+    }
+    if (parent.parentId !== null) {
+      throw new BadRequestException(
+        'Categories are two levels deep; the parent must be a top-level category.',
+      );
+    }
   }
 }

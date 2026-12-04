@@ -25,10 +25,11 @@ export class CategoriesController {
     return this.categoriesService.findAll();
   }
 
+  // By id or slug: /categories/3 or /categories/lighting
   @Public()
-  @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.categoriesService.findOne(id);
+  @Get(':key')
+  findOne(@Param('key') key: string) {
+    return this.categoriesService.findOne(key);
   }
 
   @Roles(UserRole.ADMIN)
