@@ -6,6 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AddressesModule } from './addresses/addresses.module';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CartModule } from './cart/cart.module';
 import { CategoriesModule } from './categories/categories.module';
@@ -18,7 +19,6 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { SettingsModule } from './settings/settings.module';
 import { ShopsModule } from './shops/shops.module';
 import { WishlistsModule } from './wishlists/wishlists.module';
-import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { EnvelopeInterceptor } from './common/interceptors/envelope.interceptor';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
@@ -70,6 +70,7 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
     ReportsModule,
     ReturnsModule,
     SettingsModule,
+    AuditModule,
   ],
   controllers: [AppController],
   providers: [
@@ -79,7 +80,6 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: VerifiedEmailGuard },
     { provide: APP_INTERCEPTOR, useClass: EnvelopeInterceptor },
-    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ClassSerializerInterceptor },
   ],
 })

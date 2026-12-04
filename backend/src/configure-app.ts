@@ -4,6 +4,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { requestId } from './common/middleware/request-id.middleware';
 
 const DEFAULT_CORS_ORIGINS = ['http://localhost:3000', 'http://localhost:5173'];
 const BODY_LIMIT = '100kb';
@@ -19,6 +20,7 @@ export function corsOrigins(raw: string | undefined) {
 export function configureApp(app: NestExpressApplication) {
   const config = app.get(ConfigService);
 
+  app.use(requestId);
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -35,7 +37,7 @@ export function configureApp(app: NestExpressApplication) {
   app.enableCors({
     origin: corsOrigins(config.get<string>('CORS_ORIGINS')),
     credentials: true,
-    exposedHeaders: ['Retry-After'],
+    exposedHeaders: ['X-Request-Id', 'Retry-After'],
   });
   app.useBodyParser('json', { limit: BODY_LIMIT });
   app.useBodyParser('urlencoded', { limit: BODY_LIMIT, extended: true });
