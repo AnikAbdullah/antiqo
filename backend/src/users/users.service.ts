@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { EntityManager, IsNull, Repository } from 'typeorm';
 import * as argon2 from 'argon2';
 import { UserRole } from '../common/enums/user-role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
@@ -137,12 +137,28 @@ export class UsersService {
 
   // Ends every session: old access tokens fail the version check and all
   // refresh tokens stop working.
-  async invalidateSessions(userId: number) {
-    await this.users.increment({ id: userId }, 'tokenVersion', 1);
-    await this.refreshTokens.update(
+  // Pass a manager to make it part of the caller's transaction.
+  async invalidateSessions(
+    userId: number,
+    manager: EntityManager = this.users.manager,
+  ) {
+    await manager.increment(User, { id: userId }, 'tokenVersion', 1);
+    await manager.update(
+      RefreshToken,
       { userId, revokedAt: IsNull() },
       { revokedAt: new Date() },
     );
+  }
+
+  // Suspends a user inside the caller's transaction (used when resolving a
+  // report), ending their sessions the same way as suspend().
+  async suspendWithin(manager: EntityManager, userId: number) {
+    await manager.update(
+      User,
+      { id: userId },
+      { status: UserStatus.SUSPENDED },
+    );
+    await this.invalidateSessions(userId, manager);
   }
 
   async requestEmailVerification(userId: number) {

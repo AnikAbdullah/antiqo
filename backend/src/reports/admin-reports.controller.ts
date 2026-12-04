@@ -1,0 +1,36 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Query,
+} from '@nestjs/common';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import { UserRole } from '../common/enums/user-role.enum';
+import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { ReportsQueryDto } from './dto/reports-query.dto';
+import { ResolveReportDto } from './dto/resolve-report.dto';
+import { ReportsService } from './reports.service';
+
+@Roles(UserRole.ADMIN)
+@Controller('admin/reports')
+export class AdminReportsController {
+  constructor(private readonly reportsService: ReportsService) {}
+
+  @Get()
+  list(@Query() query: ReportsQueryDto) {
+    return this.reportsService.list(query);
+  }
+
+  @Patch(':id/resolve')
+  resolve(
+    @CurrentUser() current: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ResolveReportDto,
+  ) {
+    return this.reportsService.resolve(current, id, dto);
+  }
+}

@@ -219,7 +219,7 @@ export class CommentsService {
     if (already) {
       throw new ConflictException('You have already reported this comment.');
     }
-    return this.reports.save(
+    const report = await this.reports.save(
       this.reports.create({
         reporterId: user.userId,
         productId: comment.productId,
@@ -227,6 +227,14 @@ export class CommentsService {
         reason: plainText(reason),
       }),
     );
+    await this.notifications.notifyAdmins({
+      type: NotificationType.REPORT_NEW,
+      title: 'New report',
+      body: `A comment on "${comment.product.title}" was reported.`,
+      link: `/admin/reports/${report.id}`,
+      data: { reportId: report.id, commentId: comment.id },
+    });
+    return report;
   }
 
   private async productOrFail(id: number) {

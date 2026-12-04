@@ -12,6 +12,9 @@ export const NotificationType = {
   SUPPORT_UPDATE: 'support.update',
   COMMENT_QUESTION: 'comment.question',
   COMMENT_REPLY: 'comment.reply',
+  REPORT_NEW: 'report.new',
+  REPORT_RESOLVED: 'report.resolved',
+  CONTENT_HIDDEN: 'moderation.hidden',
 } as const;
 
 export type NotificationTypeValue =
