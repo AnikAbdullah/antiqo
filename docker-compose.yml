@@ -1,0 +1,62 @@
+name: antiqo
+
+services:
+  db:
+    image: postgres:18.1-alpine
+    environment:
+      POSTGRES_USER: antiqo
+      POSTGRES_PASSWORD: antiqo
+      POSTGRES_DB: antiqo
+    volumes:
+      - db-data:/var/lib/postgresql
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U antiqo -d antiqo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "8025:8025"
+
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgres://antiqo:antiqo@db:5432/antiqo
+      JWT_SECRET: ${JWT_SECRET:-local-demo-secret-change-me}
+      JWT_EXPIRES_IN: 1h
+      APP_URL: http://localhost:3000
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_SECURE: "false"
+      MAIL_USER: antiqo
+      MAIL_PASS: antiqo
+      MAIL_FROM: Antiqo <no-reply@antiqo.local>
+      DELIVERY_FEE: "60"
+      RETURN_WINDOW_DAYS: "7"
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+    command:
+      - sh
+      - -c
+      - if [ "$$SEED_DEMO_DATA" = "true" ]; then node dist/database/seed.js; fi && exec node dist/main.js
+    ports:
+      - "3000:3000"
+    volumes:
+      - uploads:/app/uploads
+
+volumes:
+  db-data:
+  uploads:
