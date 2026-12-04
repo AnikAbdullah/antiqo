@@ -1,6 +1,6 @@
 # Antiqo API
 
-Backend for **Antiqo**, a multi-vendor marketplace for vintage products. REST API built with NestJS and PostgreSQL: JWT auth with rotating refresh tokens, role-based access, a transactional cash-on-delivery checkout, an audit log, and Swagger docs.
+Backend for **Antiqo**, a multi-vendor marketplace for vintage products. REST API built with NestJS and PostgreSQL: JWT auth with rotating refresh tokens, role-based access, a transactional checkout with cash on delivery or online payment through the SSLCommerz sandbox, an audit log, and Swagger docs.
 
 Course: CSC4161 — Advanced Programming in Web Technology · Group 8, Section D.
 
@@ -11,6 +11,7 @@ Course: CSC4161 — Advanced Programming in Web Technology · Group 8, Section D
 - **Argon2id** password hashing, short-lived **JWT** access tokens plus rotating refresh tokens (`@nestjs/jwt` + Passport)
 - **helmet**, a CORS allow-list, body size limits and **@nestjs/throttler** rate limiting
 - **sharp** for re-encoding uploaded images
+- **SSLCommerz** (sandbox) for online payment, **@nestjs/schedule** for the unpaid-order expiry job
 - **class-validator** DTOs behind a global `ValidationPipe`, and a validated environment schema
 - **Swagger** at `/api/docs` with bearer auth
 - **Nodemailer** for transactional email (Gmail SMTP, or Mailpit locally)
@@ -56,6 +57,13 @@ cp .env.example .env
 | `REQUIRE_VERIFIED_EMAIL` | `true` (default) blocks checkout and shop applications until the email is verified |
 | `THROTTLE_LIMIT` | requests per minute per client on normal routes (default 120) |
 | `AUTH_THROTTLE_LIMIT` | requests per minute per client on login, register, refresh, password and verification routes (default 10) |
+| `SSLCOMMERZ_STORE_ID` / `SSLCOMMERZ_STORE_PASSWORD` | SSLCommerz sandbox store; leave empty to offer cash on delivery only |
+| `SSLCOMMERZ_SANDBOX` | `true` (default) uses the sandbox, `false` the live gateway |
+| `API_URL` | public address of this API, used for the gateway's return URLs (default `http://localhost:PORT`) |
+| `PAYMENT_IPN_URL` | optional public `https://` URL for the gateway's server-to-server notification (a tunnel when local) |
+| `PAYMENT_RETURN_URL` | optional frontend page to send the buyer to after paying; without it the API shows a simple result page |
+| `PAYMENT_EXPIRY_MINUTES` | minutes an online order waits for payment before it is cancelled (default 30) |
+| `COMMISSION_PERCENT` | platform share of each order's items total (default 10) |
 | `DELIVERY_FEE` | default delivery fee (admin can override at runtime) |
 | `RETURN_WINDOW_DAYS` | days after delivery a buyer can request a return (default 7) |
 | `MAIL_HOST` / `MAIL_PORT` / `MAIL_SECURE` / `MAIL_USER` / `MAIL_PASS` / `MAIL_FROM` | SMTP settings (optional — email is best-effort) |
@@ -155,12 +163,28 @@ A new account starts as a buyer; applying for a shop and being approved by an ad
 - **Uploads:** product images must be JPEG, PNG or WebP up to 5 MB. The real type is checked by decoding the file, and every image is re-encoded to WebP (max 1600 px, plus a 400 px thumbnail) under a random name, which strips EXIF/GPS data. Up to 8 images per product; `DELETE /products/:id/images/:imageId` removes one.
 - **Audit log:** every create, update and delete request is written to the `audit_logs` table with the actor, route, target id, status, request id and the request body (passwords and tokens masked). Admins read it at `GET /admin/audit-logs` (filters: `actorId`, `action`, `success`, `from`, `to`).
 
+## Online payment (SSLCommerz sandbox)
+
+Cash on delivery stays the default. Online payment goes through the free **SSLCommerz sandbox**, so no real money moves. Register a sandbox store at https://developer.sslcommerz.com/registration/ and put its id and password in `.env`.
+
+1. `POST /orders/checkout` with `{ "addressId": 1, "paymentMethod": "online" }`. The stock is reserved, the order is created as `awaiting_payment`, and the response carries `payment.gatewayUrl`, the SSLCommerz checkout page.
+2. Open that URL in a browser and pay with a sandbox method (test card `4111 1111 1111 1111`, any future expiry, CVV `111`, or bKash/Nagad from the Mobile Banking tab, then **Success** on the test OTP page).
+3. SSLCommerz sends the browser back to `POST /payments/sslcommerz/success`. The API never trusts that redirect: it calls the SSLCommerz **validation API** server-to-server and checks the transaction id, amount and currency before marking the order paid. Then the order becomes `pending` (waiting for the seller) with `paymentStatus: paid`, and the platform commission and seller earnings are recorded.
+
+- **Didn't finish paying?** `POST /orders/:id/pay` opens a new checkout page for an unpaid order. Unpaid orders are cancelled after 30 minutes by a scheduled job and their stock released; before giving up it asks the gateway once more, in case the buyer paid but never came back.
+- **Paid too late?** If money arrives for an order that already expired or was cancelled, it is refunded automatically.
+- **Refunds:** cancelling or rejecting a paid order refunds it in full through the gateway; refunding an inspected return on an online order calls the SSLCommerz refund API; COD refunds are recorded as manual. Every refund is a row in `refunds`. A refund the gateway refuses is kept as `failed` and an admin can retry it with `POST /admin/refunds/:id/retry`.
+- **No double orders:** `POST /orders/checkout` and `POST /orders/:id/pay` accept an `Idempotency-Key` header (any unique string). Repeating a request with the same key returns the first answer (marked `Idempotent-Replayed: true`) instead of creating a second order; reusing a key for a different request is refused with `422`.
+- **IPN (optional):** the gateway can also notify `POST /payments/sslcommerz/ipn` server-to-server. That needs a public URL, so for a local demo run a tunnel (`cloudflared tunnel --url http://localhost:3000`) and set `PAYMENT_IPN_URL` to `<tunnel>/payments/sslcommerz/ipn`. Repeated notifications change nothing.
+- **Admin views:** `GET /admin/payments` and `GET /admin/refunds` (filters `status`, `orderId`).
+- Sellers only see an online order once it is paid.
+
 ## Key flows
 
 - **Email verification:** `POST /users/me/email/verify-request` emails a link → `POST /users/email/verify` with the token from it.
 - **Seller onboarding:** verify email → `POST /shops/apply` → admin `PATCH /shops/:id/approve` (promotes the owner to seller) → the seller can create products straight away (roles are read fresh on every request).
 - **Checkout (transactional):** `POST /orders/checkout` builds the order from the cart inside a `QueryRunner` transaction, locks each product row, decrements stock, and rolls the whole thing back with `409` if any item is short — no order, no stock change.
-- **Order lifecycle:** `confirm` → `ship` → `deliver` → `record-cod`.
+- **Order lifecycle:** online orders start as `awaiting_payment`; then `pending` → `confirm` → `ship` → `deliver`, plus `record-cod` for cash orders. Every allowed status change is defined in one place (`orders/order-state.ts`).
 - **Returns:** buyer `POST /returns` on a delivered order → admin `inspect` → admin `refund` (requires COD collected + inspection); a resale-fit return restocks once.
 
 ## Minimum requirements (how to verify)
@@ -204,6 +228,7 @@ src/
   auth/ users/ addresses/        accounts & security
   shops/ products/ categories/   catalogue
   cart/ orders/ offers/          commerce
+  payments/ idempotency/         online payment, refunds, idempotency keys
   wishlists/ reviews/ reports/ returns/   trust & post-sale
   mail/ settings/ audit/         admin & infrastructure
   common/                        enums, guards, decorators, interceptors, filters, middleware
