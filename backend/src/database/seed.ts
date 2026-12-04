@@ -59,7 +59,7 @@ async function seed() {
 
   const category = await dataSource
     .getRepository(Category)
-    .save({ name: 'Vintage Furniture' });
+    .save({ name: 'Vintage Furniture', slug: 'vintage-furniture' });
 
   const shop = await dataSource.getRepository(Shop).save({
     sellerId: seller.id,
