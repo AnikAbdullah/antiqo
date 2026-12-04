@@ -6,9 +6,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
-import { ProductStatus } from '../common/enums/product-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
-import { Product } from '../products/entities/product.entity';
+import { UserStatus } from '../common/enums/user-status.enum';
+import { ProductSearchService } from '../products/product-search.service';
 import { User } from '../users/entities/user.entity';
 import { Shop } from './entities/shop.entity';
 import { CreateShopDto } from './dto/create-shop.dto';
@@ -21,8 +21,7 @@ export class ShopsService {
     private readonly shops: Repository<Shop>,
     @InjectRepository(User)
     private readonly users: Repository<User>,
-    @InjectRepository(Product)
-    private readonly products: Repository<Product>,
+    private readonly catalogue: ProductSearchService,
   ) {}
 
   async apply(sellerId: number, dto: CreateShopDto) {
@@ -97,15 +96,27 @@ export class ShopsService {
     return this.shops.save(shop);
   }
 
+  // The public shop page: open shops only (approved, seller not
+  // suspended), with its rating and newest products. More products are paged
+  // through GET /products?shopId=.
   async getPublicShop(id: number) {
-    const shop = await this.shops.findOne({ where: { id } });
-    if (!shop || shop.approvalStatus !== ApprovalStatus.APPROVED) {
+    const shop = await this.shops.findOne({
+      where: { id },
+      relations: { seller: true },
+    });
+    if (
+      !shop ||
+      shop.approvalStatus !== ApprovalStatus.APPROVED ||
+      shop.seller.status !== UserStatus.ACTIVE
+    ) {
       throw new NotFoundException('Shop not found.');
     }
-    const products = await this.products.find({
-      where: { shopId: shop.id, status: ProductStatus.ACTIVE },
-      order: { createdAt: 'DESC' },
-    });
-    return { shop, products };
+    const products = await this.catalogue.search({ shopId: id, limit: 50 });
+    const { seller, ...rest } = shop;
+    return {
+      shop: { ...rest, seller: { id: seller.id, name: seller.name } },
+      products: products.items,
+      productCount: products.total,
+    };
   }
 }

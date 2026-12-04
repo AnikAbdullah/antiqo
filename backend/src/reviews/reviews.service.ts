@@ -38,7 +38,7 @@ export class ReviewsService {
     if (existing) {
       throw new ConflictException('You have already reviewed this order.');
     }
-    return this.reviews.save(
+    const review = await this.reviews.save(
       this.reviews.create({
         buyerId,
         shopId: order.shopId,
@@ -47,6 +47,8 @@ export class ReviewsService {
         body: dto.body.trim(),
       }),
     );
+    await this.refreshShopRating(review.shopId);
+    return review;
   }
 
   async listByShop(shopId: number) {
@@ -79,6 +81,30 @@ export class ReviewsService {
       throw new NotFoundException('Review not found.');
     }
     review.visible = visible;
-    return this.reviews.save(review);
+    const saved = await this.reviews.save(review);
+    await this.refreshShopRating(saved.shopId);
+    return saved;
+  }
+
+  // Recounts the shop's visible reviews into shops.ratingAverage and
+  // ratingCount. The shop row is locked first so two reviews saved at the
+  // same time cannot leave a stale count.
+  async refreshShopRating(shopId: number) {
+    await this.reviews.manager.transaction(async (manager) => {
+      await manager.query('SELECT 1 FROM "shops" WHERE "id" = $1 FOR UPDATE', [
+        shopId,
+      ]);
+      await manager.query(
+        `UPDATE "shops"
+         SET "ratingAverage" = r."average", "ratingCount" = r."count"
+         FROM (
+           SELECT ROUND(AVG("rating")::numeric, 1) AS "average", COUNT(*)::int AS "count"
+           FROM "reviews"
+           WHERE "shopId" = $1 AND "visible" = true
+         ) r
+         WHERE "shops"."id" = $1`,
+        [shopId],
+      );
+    });
   }
 }
