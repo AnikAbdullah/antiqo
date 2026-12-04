@@ -22,9 +22,12 @@ import { OrderItem } from '../orders/entities/order-item.entity';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { Shop } from '../shops/entities/shop.entity';
 import { Product } from './entities/product.entity';
+import { ImageStorageService } from './image-storage.service';
 import { ProductImage } from './entities/product-image.entity';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+
+const MAX_IMAGES_PER_PRODUCT = 8;
 
 @Injectable()
 export class ProductsService {
@@ -37,6 +40,7 @@ export class ProductsService {
     private readonly categories: Repository<Category>,
     @InjectRepository(ProductImage)
     private readonly productImages: Repository<ProductImage>,
+    private readonly imageStorage: ImageStorageService,
     @InjectRepository(OrderItem)
     private readonly orderItems: Repository<OrderItem>,
   ) {}
@@ -175,11 +179,37 @@ export class ProductsService {
       throw new BadRequestException('No image uploaded.');
     }
     const product = await this.findOwned(sellerId, productId);
-    const image = this.productImages.create({
-      productId: product.id,
-      path: `/uploads/products/${file.filename}`,
+    const count = await this.productImages.count({
+      where: { productId: product.id },
     });
-    return this.productImages.save(image);
+    if (count >= MAX_IMAGES_PER_PRODUCT) {
+      throw new BadRequestException(
+        `A product can have at most ${MAX_IMAGES_PER_PRODUCT} images.`,
+      );
+    }
+
+    const stored = await this.imageStorage.store(file.buffer);
+    try {
+      return await this.productImages.save(
+        this.productImages.create({ productId: product.id, ...stored }),
+      );
+    } catch (error) {
+      await this.imageStorage.remove([stored.path, stored.thumbnailPath]);
+      throw error;
+    }
+  }
+
+  async removeImage(sellerId: number, productId: number, imageId: number) {
+    const product = await this.findOwned(sellerId, productId);
+    const image = await this.productImages.findOne({
+      where: { id: imageId, productId: product.id },
+    });
+    if (!image) {
+      throw new NotFoundException('Image not found.');
+    }
+    await this.productImages.remove(image);
+    await this.imageStorage.remove([image.path, image.thumbnailPath]);
+    return { removed: true };
   }
 
   async setStatus(id: number, status: ProductStatus) {

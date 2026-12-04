@@ -25,6 +25,9 @@ export class ProductImage {
   @Column()
   path: string;
 
+  @Column({ type: 'varchar', nullable: true })
+  thumbnailPath: string | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }

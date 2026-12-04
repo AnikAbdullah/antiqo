@@ -1,5 +1,3 @@
-import { mkdirSync } from 'fs';
-import { extname } from 'path';
 import {
   BadRequestException,
   Body,
@@ -16,37 +14,32 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes } from '@nestjs/swagger';
-import { diskStorage } from 'multer';
+import { memoryStorage } from 'multer';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES } from './image-storage.service';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
-const uploadDir = './uploads/products';
-mkdirSync(uploadDir, { recursive: true });
-
 type FileFilterCallback = (error: Error | null, acceptFile: boolean) => void;
 
 const imageUpload = {
-  storage: diskStorage({
-    destination: uploadDir,
-    filename: (_req, file, cb) => {
-      const unique = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
-      cb(null, `${unique}${extname(file.originalname)}`);
-    },
-  }),
-  limits: { fileSize: 2 * 1024 * 1024 },
+  storage: memoryStorage(),
+  limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },
   fileFilter: (
     _req: unknown,
     file: Express.Multer.File,
     cb: FileFilterCallback,
   ) => {
-    if (!file.mimetype.startsWith('image/')) {
-      cb(new BadRequestException('Only image files are allowed.'), false);
+    if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
+      cb(
+        new BadRequestException('Only JPEG, PNG and WebP images are allowed.'),
+        false,
+      );
       return;
     }
     cb(null, true);
@@ -138,5 +131,15 @@ export class ProductsController {
     @UploadedFile() file: Express.Multer.File,
   ) {
     return this.productsService.addImage(current.userId, id, file);
+  }
+
+  @Roles(UserRole.SELLER)
+  @Delete(':id/images/:imageId')
+  removeImage(
+    @CurrentUser() current: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('imageId', ParseIntPipe) imageId: number,
+  ) {
+    return this.productsService.removeImage(current.userId, id, imageId);
   }
 }

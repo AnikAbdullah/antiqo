@@ -5,6 +5,7 @@ import { OrderItem } from '../orders/entities/order-item.entity';
 import { Shop } from '../shops/entities/shop.entity';
 import { Product } from './entities/product.entity';
 import { ProductImage } from './entities/product-image.entity';
+import { ImageStorageService } from './image-storage.service';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
 
@@ -19,6 +20,6 @@ import { ProductsService } from './products.service';
     ]),
   ],
   controllers: [ProductsController],
-  providers: [ProductsService],
+  providers: [ProductsService, ImageStorageService],
 })
 export class ProductsModule {}
