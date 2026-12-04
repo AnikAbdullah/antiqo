@@ -37,8 +37,9 @@ export const LISTING_SCHEMA = {
       description: '3 to 8 short lowercase search tags.',
     },
     categoryId: {
-      type: 'integer',
-      description: 'The id of the best matching category from the list.',
+      type: ['integer', 'null'],
+      description:
+        'The id of the category from the list that fits the item, or null if none of them really fits.',
     },
   },
   required: ['title', 'description', 'tags', 'categoryId'],

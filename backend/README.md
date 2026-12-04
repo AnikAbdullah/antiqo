@@ -67,7 +67,7 @@ cp .env.example .env
 | `CHAT_MESSAGE_LIMIT` | chat messages a user may send per minute (default 20) |
 | `COMMENT_THROTTLE_LIMIT` | comments and comment reports a user may post per minute (default 10) |
 | `GEMINI_API_KEY` | Google AI Studio API key for the AI assistant and listing helper; leave empty to turn them off |
-| `GEMINI_MODEL` | Gemini model name (default `gemini-flash-latest`) |
+| `GEMINI_MODEL` | Gemini model name (default `gemini-3.5-flash-lite`) |
 | `AI_DAILY_LIMIT` / `AI_THROTTLE_LIMIT` | AI requests per user per 24 hours (default 50) and per minute (default 10) |
 | `DELIVERY_FEE` | default delivery fee (admin can override at runtime) |
 | `RETURN_WINDOW_DAYS` | days after delivery a buyer can request a return (default 7) |

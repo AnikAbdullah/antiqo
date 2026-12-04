@@ -150,7 +150,7 @@ class EnvironmentVariables {
 
   @IsOptional()
   @Matches(/^[a-z0-9][a-z0-9.-]*$/, {
-    message: 'GEMINI_MODEL must be a model name such as gemini-flash-latest',
+    message: 'GEMINI_MODEL must be a model name such as gemini-3.5-flash-lite',
   })
   GEMINI_MODEL?: string;
 

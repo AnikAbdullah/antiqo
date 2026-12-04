@@ -27,6 +27,9 @@ describe('checkDraft', () => {
     expect(
       checkDraft({ ...draft, categoryId: 99 }, categories).category,
     ).toBeNull();
+    expect(
+      checkDraft({ ...draft, categoryId: null }, categories).category,
+    ).toBeNull();
   });
 
   it('rejects output that is not a usable draft', () => {
