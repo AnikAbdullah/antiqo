@@ -152,6 +152,17 @@ A new account starts as a buyer; applying for a shop and being approved by an ad
 | `npm run migration:run` / `migration:revert` | apply or undo migrations |
 | `npm run db:reset` | rebuild the database and load demo data (deletes all data) |
 | `npm run lint` | lint and autofix |
+| `npm run lint:check` | lint without changing files; fails on any error or warning (used by CI) |
+| `npm run typecheck` | TypeScript type-check without building |
+| `npm test` | unit tests |
+| `npm run test:e2e` | end-to-end tests; needs `DATABASE_URL` pointing at a disposable database |
+
+Jest runs with Node's `--experimental-vm-modules` flag because several `@nestjs/*` packages ship as ES modules only; the scripts already pass it.
+
+## Docker and CI
+
+- `Dockerfile` builds a production image in stages: compile TypeScript, install production dependencies only, run as the unprivileged `node` user, with a `/health` check. Run the whole stack with `docker compose up --build` from the repository root (see the root README).
+- `.github/workflows/ci.yml` runs on every push to `main` or `v2` and on pull requests: lint, type-check, unit tests, apply migrations to a real PostgreSQL, check the entities match the migrations, end-to-end tests, build, and a Docker image build.
 
 ## Project layout
 

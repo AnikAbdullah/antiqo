@@ -1,5 +1,7 @@
 # Antiqo
 
+[![CI](https://github.com/AnikAbdullah/antiqo/actions/workflows/ci.yml/badge.svg)](https://github.com/AnikAbdullah/antiqo/actions/workflows/ci.yml)
+
 A multi-vendor marketplace for vintage products, built as a **NestJS + PostgreSQL REST API** with JWT auth, role-based access control, a transactional cash-on-delivery checkout, and Swagger docs.
 
 **Course:** CSC4161 — Advanced Programming in Web Technology · **Group 8, Section D**
@@ -10,15 +12,18 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 
 ## Tech stack
 
-- **NestJS 11** + **TypeScript**, **PostgreSQL 18** via **TypeORM** (`synchronize` in dev)
+- **NestJS 11** + **TypeScript**, **PostgreSQL 18** via **TypeORM** with versioned migrations and database-level constraints
 - **JWT** auth with **Argon2id** password hashing and global role guards
 - **class-validator** DTOs, a consistent response envelope, and **Swagger** at `/api/docs`
 - **Nodemailer** (Gmail SMTP) for verification, reset, order and return emails
+- **Docker Compose** for a one-command local stack, and **GitHub Actions** CI (lint, type-check, unit and end-to-end tests against PostgreSQL, migration drift check, Docker build)
 
 ## Structure
 
 - `backend/` — the NestJS API. Full setup, scripts and endpoint guide in **[backend/README.md](backend/README.md)**.
 - `frontend/` — planned (not started yet).
+- `docker-compose.yml` — runs the API, PostgreSQL and a local email inbox together.
+- `.github/workflows/ci.yml` — the CI pipeline.
 
 ## Features
 
@@ -31,13 +36,34 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 
 A new account is always a **buyer**. Applying for a shop and being **approved by an admin** promotes the owner to **seller**. The first **admin** is created once by promoting an existing account in the database — there is no public admin signup, by design.
 
-## Quick start
+## Quick start (Docker — one command)
+
+Needs only Docker. From the repository root:
+
+```bash
+docker compose up --build
+```
+
+This builds the API, starts PostgreSQL and a local email inbox, applies the database migrations and loads the demo data.
+
+| What | Where |
+|---|---|
+| API | http://localhost:3000 |
+| Swagger docs | http://localhost:3000/api/docs |
+| Email inbox (every email the app sends) | http://localhost:8025 |
+| PostgreSQL (for a database client) | `localhost:5433`, user / password / database `antiqo` |
+
+Stop with `Ctrl+C` or `docker compose down`. Add `-v` (`docker compose down -v`) to also delete the database and uploaded images and start fresh next time. Set `SEED_DEMO_DATA=false` to start with an empty database instead.
+
+## Quick start (without Docker)
+
+Needs Node.js 24 and a local PostgreSQL.
 
 ```bash
 cd backend
 npm install
 cp .env.example .env     # fill in DATABASE_URL, JWT_SECRET, and (optional) mail settings
-npm run start:dev        # API on http://localhost:3000
+npm run start:dev        # applies migrations, API on http://localhost:3000
 npm run seed             # optional: demo accounts + sample shop, products and order
 ```
 
