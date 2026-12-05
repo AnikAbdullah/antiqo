@@ -38,6 +38,11 @@ export class User {
   @Column({ default: 0 })
   tokenVersion: number;
 
+  // Set when the person deletes their account. The row stays because orders,
+  // reviews and messages point at it, but the personal details are wiped.
+  @Column({ type: 'timestamp', nullable: true })
+  deletedAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

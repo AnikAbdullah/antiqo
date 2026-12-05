@@ -22,7 +22,7 @@ export class Shop {
   @Column()
   sellerId: number;
 
-  @ManyToOne(() => User)
+  @ManyToOne(() => User, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'sellerId' })
   seller: User;
 
@@ -58,6 +58,11 @@ export class Shop {
 
   @Column({ type: 'int', default: 0 })
   ratingCount: number;
+
+  // Set when the shop closes. The row stays for order history; its products
+  // are deleted with it.
+  @Column({ type: 'timestamp', nullable: true })
+  deletedAt: Date | null;
 
   @CreateDateColumn()
   createdAt: Date;

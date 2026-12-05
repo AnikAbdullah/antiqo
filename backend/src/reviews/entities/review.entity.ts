@@ -23,14 +23,14 @@ export class Review {
   @Column()
   buyerId: number;
 
-  @ManyToOne(() => User)
+  @ManyToOne(() => User, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'buyerId' })
   buyer: User;
 
   @Column()
   shopId: number;
 
-  @ManyToOne(() => Shop)
+  @ManyToOne(() => Shop, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'shopId' })
   shop: Shop;
 

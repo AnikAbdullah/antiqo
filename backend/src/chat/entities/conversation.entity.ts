@@ -42,14 +42,14 @@ export class Conversation {
   @Column()
   requesterId: number;
 
-  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @ManyToOne(() => User, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'requesterId' })
   requester: User;
 
   @Column({ type: 'int', nullable: true })
   shopId: number | null;
 
-  @ManyToOne(() => Shop, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Shop, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'shopId' })
   shop: Shop | null;
 

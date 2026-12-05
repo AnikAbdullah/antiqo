@@ -34,14 +34,14 @@ export class Product {
   @Column()
   shopId: number;
 
-  @ManyToOne(() => Shop)
+  @ManyToOne(() => Shop, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'shopId' })
   shop: Shop;
 
   @Column()
   categoryId: number;
 
-  @ManyToOne(() => Category)
+  @ManyToOne(() => Category, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'categoryId' })
   category: Category;
 
@@ -94,6 +94,11 @@ export class Product {
 
   @OneToMany(() => ProductImage, (image) => image.product)
   images: ProductImage[];
+
+  // Set when the seller deletes the product. The row stays so orders, offers
+  // and reports keep pointing at it, but it never shows or sells again.
+  @Column({ type: 'timestamp', nullable: true })
+  deletedAt: Date | null;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -28,7 +28,7 @@ export class Message {
   @Column()
   senderId: number;
 
-  @ManyToOne(() => User, { onDelete: 'CASCADE' })
+  @ManyToOne(() => User, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'senderId' })
   sender: User;
 
