@@ -6,6 +6,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import { PaymentsQueryDto, RefundsQueryDto } from './dto/payments-query.dto';
@@ -17,6 +18,7 @@ import {
 import { PaymentResponse, RefundResponse } from './dto/payment-responses.dto';
 
 @Roles(UserRole.ADMIN)
+@ApiTags('Payments')
 @Controller('admin')
 export class AdminPaymentsController {
   constructor(private readonly payments: PaymentsService) {}

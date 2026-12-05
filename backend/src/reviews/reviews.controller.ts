@@ -8,6 +8,7 @@ import {
   Query,
   ParseIntPipe,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -22,6 +23,7 @@ import {
 } from '../common/serialization/api-response.decorators';
 import { ReviewResponse, ShopReviewResponse } from './dto/review-responses.dto';
 
+@ApiTags('Reviews')
 @Controller('reviews')
 export class ReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}

@@ -1,4 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
@@ -9,6 +10,7 @@ import { ApiPage } from '../common/serialization/api-response.decorators';
 import { SellerOfferResponse } from './dto/offer-responses.dto';
 
 @Roles(UserRole.SELLER)
+@ApiTags('Offers')
 @Controller('seller/offers')
 export class SellerOffersController {
   constructor(private readonly offersService: OffersService) {}

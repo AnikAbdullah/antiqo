@@ -3,6 +3,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { AppModule } from './../src/app.module';
 import { configureApp } from './../src/configure-app';
+import { buildSwaggerDocument } from './../src/swagger';
 
 interface Envelope<T> {
   success: boolean;
@@ -92,5 +93,30 @@ describe('Antiqo API (e2e)', () => {
       .expect(404);
     expect(res.headers['x-request-id']).toBe('e2e-trace-0001');
     expect((res.body as ErrorBody).requestId).toBe('e2e-trace-0001');
+  });
+
+  it('documents a success body and the error body for every route', () => {
+    const document = buildSwaggerDocument(app);
+    // Gateway redirects are hidden; these answer with a redirect, SSE or text.
+    const noJson = ['/', '/v1/assistant/chat/stream'];
+    const missing: string[] = [];
+    for (const [path, item] of Object.entries(document.paths)) {
+      for (const [method, operation] of Object.entries(item)) {
+        const op = operation as {
+          responses?: Record<string, { content?: Record<string, unknown> }>;
+        };
+        const responses = op.responses ?? {};
+        const success = Object.entries(responses).find(([status]) =>
+          /^2\d\d$/.test(status),
+        );
+        if (!noJson.includes(path) && !success?.[1].content) {
+          missing.push(`${method.toUpperCase()} ${path}`);
+        }
+        if (!responses['4XX'] || !responses['5XX']) {
+          missing.push(`${method.toUpperCase()} ${path} (errors)`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });

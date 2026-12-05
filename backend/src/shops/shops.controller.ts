@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { RequireVerifiedEmail } from '../common/decorators/require-verified-email.decorator';
@@ -25,6 +26,7 @@ import {
   ShopResponse,
 } from './dto/shop-responses.dto';
 
+@ApiTags('Shops')
 @Controller('shops')
 export class ShopsController {
   constructor(private readonly shopsService: ShopsService) {}

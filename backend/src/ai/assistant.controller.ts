@@ -11,6 +11,7 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -43,6 +44,7 @@ const AiThrottle = () =>
     },
   });
 
+@ApiTags('AI assistant')
 @Controller()
 export class AssistantController {
   constructor(

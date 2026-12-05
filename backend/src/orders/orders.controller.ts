@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequireVerifiedEmail } from '../common/decorators/require-verified-email.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -33,6 +34,7 @@ import {
 } from './dto/order-responses.dto';
 import { PaymentSessionResponse } from '../payments/dto/payment-responses.dto';
 
+@ApiTags('Orders')
 @Controller('orders')
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}

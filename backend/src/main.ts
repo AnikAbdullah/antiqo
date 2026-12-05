@@ -1,11 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { join } from 'path';
 import { AppModule } from './app.module';
 import { AppLogger } from './common/logging/app-logger';
 import { configureApp } from './configure-app';
+import { buildSwaggerDocument } from './swagger';
 
 // A stop that takes longer than this is cut short. Docker waits 10 s by
 // default before killing the process; docker-compose.yml allows 20 s.
@@ -36,14 +37,7 @@ async function bootstrap() {
 
   configureApp(app);
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Antiqo API')
-    .setDescription('Marketplace for vintage products')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  document.security = [{ bearer: [] }];
+  const document = buildSwaggerDocument(app);
   SwaggerModule.setup('api/docs', app, document);
 
   await app.listen(process.env.PORT ?? 3000);

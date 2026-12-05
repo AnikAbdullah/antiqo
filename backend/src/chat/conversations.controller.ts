@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
@@ -34,6 +35,7 @@ import {
   StartedConversationResponse,
 } from './dto/chat-responses.dto';
 
+@ApiTags('Chat and support')
 @Controller()
 export class ConversationsController {
   constructor(private readonly chat: ChatService) {}

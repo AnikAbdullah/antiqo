@@ -8,6 +8,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
@@ -20,6 +21,7 @@ import {
 } from '../common/serialization/api-response.decorators';
 import { AddressResponse } from './dto/address-response.dto';
 
+@ApiTags('Addresses')
 @Controller('addresses')
 export class AddressesController {
   constructor(private readonly addressesService: AddressesService) {}

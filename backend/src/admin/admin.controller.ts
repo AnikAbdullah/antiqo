@@ -1,4 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import { AdminService } from './admin.service';
@@ -21,6 +22,7 @@ import { AdminProductResponse } from '../products/dto/product-responses.dto';
 import { AdminShopResponse } from '../shops/dto/shop-responses.dto';
 
 @Roles(UserRole.ADMIN)
+@ApiTags('Admin')
 @Controller('admin')
 export class AdminController {
   constructor(private readonly admin: AdminService) {}

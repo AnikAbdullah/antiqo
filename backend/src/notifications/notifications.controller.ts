@@ -6,6 +6,7 @@ import {
   Patch,
   Query,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { NotificationsQueryDto } from './dto/notifications-query.dto';
@@ -20,6 +21,7 @@ import {
   UnreadCountResponse,
 } from './dto/notification-responses.dto';
 
+@ApiTags('Notifications')
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}

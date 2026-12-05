@@ -1,4 +1,5 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
@@ -15,6 +16,7 @@ import {
 } from './dto/order-responses.dto';
 
 @Roles(UserRole.SELLER)
+@ApiTags('Orders')
 @Controller('seller/orders')
 export class SellerOrdersController {
   constructor(private readonly ordersService: OrdersService) {}

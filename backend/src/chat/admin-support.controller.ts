@@ -7,6 +7,7 @@ import {
   Patch,
   Query,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
@@ -25,6 +26,7 @@ import { ConversationResponse } from './dto/chat-responses.dto';
 
 // The support inbox. Admins read and reply through /conversations/:id.
 @Roles(UserRole.ADMIN)
+@ApiTags('Chat and support')
 @Controller('admin/support')
 export class AdminSupportController {
   constructor(private readonly chat: ChatService) {}

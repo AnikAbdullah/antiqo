@@ -9,6 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
@@ -43,6 +44,7 @@ const PostThrottle = () =>
     },
   });
 
+@ApiTags('Product questions')
 @Controller()
 export class CommentsController {
   constructor(private readonly comments: CommentsService) {}

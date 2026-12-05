@@ -8,6 +8,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
@@ -25,6 +26,7 @@ import {
   OfferWithProductResponse,
 } from './dto/offer-responses.dto';
 
+@ApiTags('Offers')
 @Controller('offers')
 export class OffersController {
   constructor(private readonly offersService: OffersService) {}
