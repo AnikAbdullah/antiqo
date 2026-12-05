@@ -35,14 +35,15 @@ export function assertOfferUsable(
       coded('OFFER_USED', 'This offer has already been used.'),
     );
   }
+  // Expired by the clock or already by the sweep: the same answer.
+  if (offer.status === OfferStatus.EXPIRED || isOfferExpired(offer)) {
+    throw new BadRequestException(
+      coded('OFFER_EXPIRED', 'This offer has expired.'),
+    );
+  }
   if (offer.status !== OfferStatus.ACCEPTED) {
     throw new BadRequestException(
       coded('OFFER_NOT_ACCEPTED', 'Only an accepted offer can be used.'),
-    );
-  }
-  if (isOfferExpired(offer)) {
-    throw new BadRequestException(
-      coded('OFFER_EXPIRED', 'This offer has expired.'),
     );
   }
   if (quantity > offer.quantity) {
