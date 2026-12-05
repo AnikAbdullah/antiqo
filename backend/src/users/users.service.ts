@@ -1,17 +1,31 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, IsNull, Repository } from 'typeorm';
+import { randomBytes } from 'crypto';
+import { EntityManager, In, IsNull, Repository } from 'typeorm';
 import * as argon2 from 'argon2';
+import { Address } from '../addresses/entities/address.entity';
+import { AiRequest } from '../ai/entities/ai-request.entity';
+import { AssistantConversation } from '../ai/entities/assistant-conversation.entity';
+import { PasswordResetToken } from '../auth/entities/password-reset-token.entity';
+import { CartItem } from '../cart/entities/cart-item.entity';
+import { OfferStatus } from '../common/enums/offer-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { createToken, hashToken } from '../common/utils/token.util';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { MailService } from '../mail/mail.service';
+import { Notification } from '../notifications/entities/notification.entity';
+import { Offer } from '../offers/entities/offer.entity';
+import { openBusiness } from '../orders/open-business';
+import { closeShop, unfinished } from '../shops/close-shop';
+import { Shop } from '../shops/entities/shop.entity';
+import { Wishlist } from '../wishlists/entities/wishlist.entity';
 import { EmailVerificationToken } from './entities/email-verification-token.entity';
 import { User } from './entities/user.entity';
 
@@ -27,12 +41,15 @@ export class UsersService {
     private readonly mail: MailService,
   ) {}
 
+  // Deleted accounts are never found by email, so they cannot sign in or
+  // reset a password.
   findByEmail(email: string) {
     return this.users
       .createQueryBuilder('user')
       .where('LOWER(user.email) = :email', {
         email: email.trim().toLowerCase(),
       })
+      .andWhere('user.deletedAt IS NULL')
       .getOne();
   }
 
@@ -91,6 +108,9 @@ export class UsersService {
 
   async setStatus(id: number, status: UserStatus) {
     const user = await this.findById(id);
+    if (user.deletedAt) {
+      throw new ConflictException('This account has been deleted.');
+    }
     user.status = status;
     const saved = await this.users.save(user);
     if (status === UserStatus.SUSPENDED) {
@@ -202,5 +222,78 @@ export class UsersService {
     }
     await this.users.update({ id: record.userId }, { emailVerified: true });
     return { verified: true };
+  }
+
+  // The person deletes their own account. Refused while they have orders or
+  // returns in progress (as a buyer or in their shop). Otherwise, in one
+  // transaction: their shop closes and its products are deleted, personal
+  // data (addresses, cart, wishlist, notifications, assistant chats, tokens)
+  // is removed, open offers expire, and the user row is anonymised and
+  // signed out everywhere. Orders, reviews, comments and messages stay, shown
+  // as "Deleted user".
+  async deleteAccount(userId: number, password: string) {
+    const user = await this.findById(userId);
+    if (user.role === UserRole.ADMIN) {
+      throw new ForbiddenException('Admin accounts cannot be deleted.');
+    }
+    if (!(await argon2.verify(user.passwordHash, password))) {
+      throw new BadRequestException('Password is wrong.');
+    }
+    const unusableHash = await argon2.hash(randomBytes(32).toString('hex'));
+
+    return this.users.manager.transaction(async (manager) => {
+      const locked = await manager.getRepository(User).findOne({
+        where: { id: userId, deletedAt: IsNull() },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!locked) {
+        throw new NotFoundException('User not found.');
+      }
+      const asBuyer = await openBusiness(manager, { buyerId: userId });
+      if (asBuyer.orders || asBuyer.returns) {
+        throw new ConflictException(
+          `You still have ${unfinished(asBuyer)}. Wait until they are finished before deleting your account.`,
+        );
+      }
+      const shop = await manager.getRepository(Shop).findOne({
+        where: { sellerId: userId, deletedAt: IsNull() },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const closed = shop ? await closeShop(manager, shop) : null;
+
+      await manager.delete(Address, { userId });
+      await manager.delete(CartItem, { buyerId: userId });
+      await manager.delete(Wishlist, { userId });
+      await manager.delete(Notification, { userId });
+      await manager.delete(AssistantConversation, { userId });
+      await manager.delete(AiRequest, { userId });
+      await manager.delete(PasswordResetToken, { userId });
+      await manager.delete(EmailVerificationToken, { userId });
+      await manager.update(
+        Offer,
+        {
+          buyerId: userId,
+          status: In([OfferStatus.PENDING, OfferStatus.ACCEPTED]),
+        },
+        { status: OfferStatus.EXPIRED },
+      );
+      await manager.update(
+        User,
+        { id: userId },
+        {
+          name: 'Deleted user',
+          email: `deleted-${userId}@antiqo.invalid`,
+          passwordHash: unusableHash,
+          emailVerified: false,
+          deletedAt: () => 'now()',
+        },
+      );
+      await this.invalidateSessions(userId, manager);
+      return {
+        deleted: true,
+        shopClosed: Boolean(shop),
+        productsRemoved: closed?.productsRemoved ?? 0,
+      };
+    });
   }
 }

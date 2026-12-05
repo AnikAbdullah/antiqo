@@ -146,7 +146,7 @@ export class ReportsService {
       .getRepository(User)
       .findOne({ where: { id: ownerId } });
     if (dto.outcome === ReportOutcome.USER_SUSPENDED) {
-      if (!owner || owner.role === UserRole.ADMIN) {
+      if (!owner || owner.deletedAt || owner.role === UserRole.ADMIN) {
         throw new BadRequestException(
           'This account cannot be suspended from a report.',
         );

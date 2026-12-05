@@ -107,7 +107,7 @@ export class AuthService {
     }
 
     const user = await this.usersService.findOptionalById(record.userId);
-    if (!user || user.status === UserStatus.SUSPENDED) {
+    if (!user || user.deletedAt || user.status === UserStatus.SUSPENDED) {
       await this.revokeFamily(record.familyId);
       throw new UnauthorizedException('This account cannot sign in.');
     }

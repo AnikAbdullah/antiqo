@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -17,6 +18,7 @@ import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { CreateUserDto } from './dto/create-user.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { UsersService } from './users.service';
@@ -46,6 +48,15 @@ export class UsersController {
       dto.currentPassword,
       dto.newPassword,
     );
+  }
+
+  // Deletes the account for good (password required). See
+  // UsersService.deleteAccount for what is kept and what is removed.
+  @AuthThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Delete('me')
+  deleteMe(@CurrentUser() current: AuthUser, @Body() dto: DeleteAccountDto) {
+    return this.usersService.deleteAccount(current.userId, dto.password);
   }
 
   @AuthThrottle()
