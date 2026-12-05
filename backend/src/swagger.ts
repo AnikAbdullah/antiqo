@@ -6,6 +6,8 @@ import {
   type OpenAPIObject,
 } from '@nestjs/swagger';
 import { PUBLIC_EXTENSION } from './common/decorators/public.decorator';
+import { VERIFIED_EMAIL_EXTENSION } from './common/decorators/require-verified-email.decorator';
+import { ROLES_EXTENSION } from './common/decorators/roles.decorator';
 import { ERROR_CODES } from './common/errors/error-codes';
 import { ErrorResponse } from './common/errors/error-response.dto';
 
@@ -19,6 +21,9 @@ paged with \`page\`, \`limit\` (max 50) and \`sort\` (\`newest\` or \`oldest\`)
 and put \`{ total, page, limit }\` in \`meta\`. Chat messages and product
 questions are a feed instead: pass \`before\` (the \`meta.nextBefore\` of the
 previous page) to scroll back.
+
+Routes limited to some roles say so in their description (and in
+\`x-roles\`); any other signed-in role gets \`403 FORBIDDEN\`.
 
 **Errors** have a stable \`code\` from the table below, a \`message\` for
 people, and, for \`VALIDATION_FAILED\`, the problems by field in \`errors\`.
@@ -59,18 +64,31 @@ export function buildSwaggerDocument(app: INestApplication): OpenAPIObject {
     extraModels: [ErrorResponse],
   });
   // Bearer auth everywhere except @Public routes, which the global JWT
-  // guard lets through.
+  // guard lets through. @Roles and @RequireVerifiedEmail are spelled out in
+  // the description, where Swagger UI shows them.
   document.security = [{ bearer: [] }];
   for (const item of Object.values(document.paths)) {
     for (const operation of Object.values(item)) {
-      if (
-        operation &&
-        typeof operation === 'object' &&
-        PUBLIC_EXTENSION in operation
-      ) {
-        const op = operation as Record<string, unknown>;
+      if (!operation || typeof operation !== 'object') {
+        continue;
+      }
+      const op = operation as Record<string, unknown>;
+      if (PUBLIC_EXTENSION in op) {
         delete op[PUBLIC_EXTENSION];
         op.security = [];
+      }
+      const notes: string[] = [];
+      const roles = op[ROLES_EXTENSION];
+      if (Array.isArray(roles) && roles.length > 0) {
+        notes.push(`**Roles:** ${roles.join(', ')}.`);
+      }
+      if (op[VERIFIED_EMAIL_EXTENSION]) {
+        notes.push('**Needs a verified email.**');
+      }
+      if (notes.length > 0) {
+        op.description = [notes.join(' '), op.description]
+          .filter(Boolean)
+          .join('\n\n');
       }
     }
   }
