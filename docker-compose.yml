@@ -80,6 +80,17 @@ services:
       # AI assistant (Google Gemini). Put GEMINI_API_KEY in the same .env
       # file; without it the AI features answer "turned off".
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      # Sign in with Google / GitHub and Cloudinary image storage, also from
+      # that .env file. Each is off until its keys are set; without
+      # Cloudinary, images are kept in the uploads volume.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      OAUTH_REDIRECT_URL: ${OAUTH_REDIRECT_URL:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
     command:
       - sh

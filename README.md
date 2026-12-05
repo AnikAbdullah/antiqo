@@ -33,6 +33,8 @@ flowchart TB
     ssl["SSLCommerz sandbox"]
     gemini["Google Gemini"]
     smtp["SMTP / Mailpit"]
+    oauth["Google / GitHub sign-in"]
+    cdn["Cloudinary images"]
   end
 
   client -- "HTTPS + JWT" --> edge
@@ -49,15 +51,18 @@ flowchart TB
   workers -- "ask if paid" --> ssl
   workers --> smtp
   sse -- "function calling" --> gemini
+  rest -- "OAuth code flow" --> oauth
+  rest -- "upload, delete" --> cdn
 ```
 
-One NestJS process serves REST, the Socket.IO gateways and the assistant's event stream, all behind the same JWT check. PostgreSQL holds everything, including the full-text search index, and every change to its schema is a migration. Work that should not hold up a request (emails, expiring unpaid orders) goes through BullMQ on Redis. The payment gateway, Gemini and the mail server sit behind small interfaces, so the tests swap in fakes.
+One NestJS process serves REST, the Socket.IO gateways and the assistant's event stream, all behind the same JWT check. PostgreSQL holds everything, including the full-text search index, and every change to its schema is a migration. Work that should not hold up a request (emails, expiring unpaid orders) goes through BullMQ on Redis. The payment gateway, Gemini, the mail server, the sign-in providers and the image store sit behind small interfaces, so the tests swap in fakes.
 
 ## Tech stack
 
 - **NestJS 11** + **TypeScript**, **PostgreSQL 18** via **TypeORM** with versioned migrations and database-level constraints
 - **JWT** access tokens with rotating, reuse-detecting refresh tokens, **Argon2id** password hashing and global role guards
-- **helmet**, a CORS allow-list, rate limiting, validated config, and **sharp** image re-encoding for safe uploads
+- **Sign in with Google or GitHub** (Passport, OAuth 2.0 authorization code flow with a CSRF state cookie and one-time login codes)
+- **helmet**, a CORS allow-list, rate limiting, validated config, and **sharp** image re-encoding for safe uploads, stored on **Cloudinary** (local disk without keys)
 - **SSLCommerz** sandbox payments (cards, bKash, Nagad) verified server-to-server, with refunds, idempotency keys and a scheduled expiry job
 - **Socket.IO** gateways for live chat (typing, read receipts, presence) and notifications, authenticated with the same JWT
 - **Google Gemini** (Gen AI SDK) with function calling over read-only, user-scoped tools, behind a provider interface
@@ -75,8 +80,8 @@ One NestJS process serves REST, the Socket.IO gateways and the assistant's event
 
 ## Features
 
-- **Accounts & security** — register / login with refresh tokens, logout (one device or all), email verification, password reset and change, profiles, and delivery addresses; strong-password rules, role-based access (buyer / seller / admin), rate limits, hashed one-time tokens, and an admin audit log of every change.
-- **Catalogue** — shops with ratings from reviews, two-level categories with slugs, and products with a description, era, year, materials, dimensions and authenticity notes. Up to 8 photos per product in a seller-chosen order (checked, re-encoded to WebP with thumbnails, EXIF stripped). PostgreSQL full-text search with typo tolerance (trigram matching), filters for category, shop, condition, price and stock, and sorting by relevance, newest, price or rating. Uploaded images are served from `/uploads`.
+- **Accounts & security** — register / login with refresh tokens, sign-in with Google or GitHub (linked to an existing account by verified email), logout (one device or all), email verification, password reset and change, profiles, and delivery addresses; strong-password rules, role-based access (buyer / seller / admin), rate limits, hashed one-time tokens, and an admin audit log of every change.
+- **Catalogue** — shops with ratings from reviews, two-level categories with slugs, and products with a description, era, year, materials, dimensions and authenticity notes. Up to 8 photos per product in a seller-chosen order (checked, re-encoded to WebP with thumbnails, EXIF stripped). PostgreSQL full-text search with typo tolerance (trigram matching), filters for category, shop, condition, price and stock, and sorting by relevance, newest, price or rating. Images are stored on Cloudinary, or served from `/uploads` when no Cloudinary account is set.
 - **Commerce** — cart, a transactional checkout with per-row stock locking and rollback, cash on delivery or online payment through the SSLCommerz sandbox (validated with the gateway, unpaid orders expire and release stock, late payments refunded automatically, `Idempotency-Key` support), the order lifecycle (confirm → ship → deliver), platform commission per order, and single-use price offers.
 - **Chat & support** — buyers message shops about a product or order, and buyers and sellers open support tickets that admins claim, answer and close from an inbox. Messages, typing, read receipts and presence are live over Socket.IO ([events](docs/realtime.md)).
 - **Product Q&A** — public questions and replies on each product, with a seller badge, edits for 15 minutes, soft delete, moderation by admins or the seller, and reports.
@@ -176,6 +181,7 @@ The main choices, each with a one-line reason. The full reasoning and trade-offs
 | [A read-only, user-scoped AI assistant](docs/adr/0005-ai-assistant-scope.md) | The model never gets database access or a user id, so prompt injection has nothing to reach |
 | [BullMQ on Redis for background work](docs/adr/0006-jobs-on-bullmq.md) | Emails retry without slowing requests, and each unpaid order expires at its own deadline |
 | [End-to-end tests on template databases](docs/adr/0007-e2e-on-template-databases.md) | Each test file gets a fresh copy of the real schema in a fraction of a second, with no Docker needed |
+| [Social sign-in ends in a one-time code](docs/adr/0008-social-sign-in.md) | Tokens never travel in a URL, and only a provider-verified email can link to an account |
 
 ## Quick start (Docker — one command)
 
@@ -214,6 +220,8 @@ npm run seed             # optional: demo shops, products with photos, orders, c
 - New accounts must verify their email before checkout or applying for a shop. For local email, run `docker compose up -d mailpit` and point `MAIL_HOST`/`MAIL_PORT` at `localhost:1025`; the inbox is at http://localhost:8025.
 
 To try the AI assistant, add a free Google AI Studio API key as `GEMINI_API_KEY` in the same place. See [AI shopping assistant](backend/README.md#ai-shopping-assistant-gemini).
+
+To try sign-in with Google or GitHub, or Cloudinary image storage, add their free keys the same way. See [Sign in with Google or GitHub](backend/README.md#sign-in-with-google-or-github) and [Product images](backend/README.md#product-images).
 
 To try online payment, add your free SSLCommerz sandbox store id and password to `backend/.env` (or a `.env` next to `docker-compose.yml`), check out with `"paymentMethod": "online"`, and open the returned `gatewayUrl`. See [Online payment](backend/README.md#online-payment-sslcommerz-sandbox).
 

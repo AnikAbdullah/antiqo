@@ -10,7 +10,8 @@ Course: CSC4161 — Advanced Programming in Web Technology · Group 8, Section D
 - **PostgreSQL 18** via **TypeORM**, with versioned **migrations** (no `synchronize`)
 - **Argon2id** password hashing, short-lived **JWT** access tokens plus rotating refresh tokens (`@nestjs/jwt` + Passport)
 - **helmet**, a CORS allow-list, body size limits and **@nestjs/throttler** rate limiting
-- **sharp** for re-encoding uploaded images
+- **sharp** for re-encoding uploaded images, stored on **Cloudinary** (or local disk when no keys are set)
+- **Google** and **GitHub** sign-in (OAuth 2.0 authorization code flow, `passport-google-oauth20` / `passport-github2`)
 - **SSLCommerz** (sandbox) for online payment
 - **BullMQ** on **Redis** for background jobs (emails, payment expiry) and **@nestjs/schedule** for timed clean-up jobs
 - **class-validator** DTOs behind a global `ValidationPipe`, and a validated environment schema
@@ -74,6 +75,11 @@ cp .env.example .env
 | `GEMINI_API_KEY` | Google AI Studio API key for the AI assistant and listing helper; leave empty to turn them off |
 | `GEMINI_MODEL` | Gemini model name (default `gemini-3.5-flash-lite`) |
 | `AI_DAILY_LIMIT` / `AI_THROTTLE_LIMIT` | AI requests per user per 24 hours (default 50) and per minute (default 10) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth client for "Sign in with Google"; leave empty to turn it off |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub OAuth app for "Sign in with GitHub"; leave empty to turn it off |
+| `OAUTH_REDIRECT_URL` | optional frontend page that receives `?code=` (or `?error=`) after a social sign-in; without it the API shows a small page with the code |
+| `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | Cloudinary account for product images; leave empty to store them on local disk |
+| `CLOUDINARY_FOLDER` | Cloudinary folder for this app's images (default `antiqo`) |
 | `DELIVERY_FEE` | default delivery fee (admin can override at runtime) |
 | `RETURN_WINDOW_DAYS` | days after delivery a buyer can request a return (default 7) |
 | `MAIL_HOST` / `MAIL_PORT` / `MAIL_SECURE` / `MAIL_USER` / `MAIL_PASS` / `MAIL_FROM` | SMTP settings (optional — email is best-effort) |
@@ -188,8 +194,33 @@ A new account starts as a buyer; applying for a shop and being approved by an ad
 - **Account rules:** emails are case-insensitive, suspended accounts cannot log in, and checkout or applying for a shop needs a verified email.
 - **Rate limits:** 120 requests a minute per client in general and 10 a minute on login, register, refresh and the password/verification routes. Posting comments and calling the AI features also have their own per-minute limits, and chat messages are limited per user across sockets and REST. Over the limit the API answers `429` (with a `Retry-After` header on HTTP).
 - **HTTP hardening:** helmet security headers, a CORS allow-list, and a 100 KB limit on JSON bodies.
-- **Uploads:** product images must be JPEG, PNG or WebP up to 5 MB. The real type is checked by decoding the file, and every image is re-encoded to WebP (max 1600 px, plus a 400 px thumbnail) under a random name, which strips EXIF/GPS data. Up to 8 images per product; `PATCH /products/:id/images/order` sets their order and `DELETE /products/:id/images/:imageId` removes one.
+- **Uploads:** product images must be JPEG, PNG or WebP up to 5 MB. The real type is checked by decoding the file, and every image is re-encoded to WebP (max 1600 px, plus a 400 px thumbnail) under a random name, which strips EXIF/GPS data, before it is stored (see [Product images](#product-images)). Up to 8 images per product; `PATCH /products/:id/images/order` sets their order and `DELETE /products/:id/images/:imageId` removes one.
 - **Audit log:** every create, update and delete request is written to the `audit_logs` table with the actor, route, target id, status, request id and the request body (passwords and tokens masked). Admins read it at `GET /admin/audit-logs` (filters: `actorId`, `action`, `success`, `from`, `to`).
+
+## Sign in with Google or GitHub
+
+Besides email and password, people can sign up and sign in with Google or GitHub. Each provider is off until its client id and secret are set; `GET /auth/providers` says which are on.
+
+1. **Set up the provider** (free):
+   - Google: in [Google Cloud console](https://console.cloud.google.com/apis/credentials) create an *OAuth client ID* of type *Web application* with the redirect URI `http://localhost:3000/v1/auth/google/callback`, and set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`. Add yourself as a test user on the consent screen while the app is in testing.
+   - GitHub: under [Settings → Developer settings → OAuth Apps](https://github.com/settings/developers) create an app with the callback URL `http://localhost:3000/v1/auth/github/callback`, and set `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`.
+   - On another host, use `<API_URL>/v1/auth/<provider>/callback`.
+2. **Sign in:** open `GET /v1/auth/google` (or `/github`) in a browser. It redirects to the provider and back to the callback, which creates or links the account and hands over a **one-time code**: to `OAUTH_REDIRECT_URL?code=…&provider=…` when set (`?error=CODE` on failure), otherwise on a small page.
+3. **Get tokens:** `POST /auth/oauth/exchange` with `{ "code" }` returns the same tokens as login. The code works once, for two minutes. Tokens never appear in a URL.
+
+- **Which account:** a provider account already linked signs in to its Antiqo account. Otherwise the provider's email must be verified (for GitHub, the primary address), and an Antiqo account with that email is linked to it. If that account never verified its email, whoever set its password never proved they own the address, so the password is removed and its sessions end. With no matching account a new buyer account is created, with a verified email and no password.
+- **CSRF:** the `state` sent to the provider is also kept in a short-lived httpOnly, SameSite=Lax cookie, and the callback only accepts the pair, once.
+- **No password:** accounts made this way have none (`GET /auth/me` shows `hasPassword` and the linked `providers`). Password login, changing the password and deleting the account answer `PASSWORD_NOT_SET` until one is set with "forgot password".
+- **Unlinking:** `DELETE /auth/providers/:provider` unlinks one, but not the last way in (`409 LAST_SIGN_IN_METHOD`). Deleting the account unlinks everything.
+
+## Product images
+
+Uploaded photos are checked and re-encoded to WebP on the server (see [Security](#security)), then stored by an `ImageStore`:
+
+- **Cloudinary** when `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` are set (a free account is enough; the values are on the console dashboard). Each image is uploaded once to `<CLOUDINARY_FOLDER>/products/<uuid>`. Its `path` is the Cloudinary URL, and `thumbnailPath` is a Cloudinary transformation of it (400×400, cropped around the subject, in the best format the browser accepts). Removing a photo or a product deletes the image from Cloudinary and invalidates its cached copies.
+- **Local disk** otherwise (tests, and running without an account): files go to `uploads/products` and are served at `/uploads/products/...`.
+
+Clients should use `path` and `thumbnailPath` as given: they are either full URLs or paths on this API. If the storage service fails, the upload answers `502 IMAGE_UPLOAD_FAILED` and nothing is saved. The startup log says which store is in use.
 
 ## Online payment (SSLCommerz sandbox)
 
