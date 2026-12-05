@@ -30,7 +30,11 @@ export class NotificationsGateway implements OnGatewayConnection {
   async handleConnection(socket: Socket) {
     const user = await this.auth.authenticate(socket);
     if (!user) {
-      socket.emit('error', { statusCode: 401, message: 'Please log in.' });
+      socket.emit('error', {
+        statusCode: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Please log in.',
+      });
       socket.disconnect(true);
       return;
     }

@@ -12,6 +12,7 @@ import { Product } from '../products/entities/product.entity';
 import { Category } from './entities/category.entity';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
+import { coded } from '../common/errors/error-codes';
 
 // Categories are two levels deep: top-level ones and their subcategories.
 @Injectable()
@@ -31,7 +32,10 @@ export class CategoriesService {
     }
     if (!slug) {
       throw new BadRequestException(
-        'Give the category a slug; its name has no letters or digits to make one from.',
+        coded(
+          'CATEGORY_SLUG_REQUIRED',
+          'Give the category a slug; its name has no letters or digits to make one from.',
+        ),
       );
     }
     await this.assertFree({ name, slug });
@@ -106,7 +110,9 @@ export class CategoriesService {
     if (dto.parentId !== undefined && dto.parentId !== category.parentId) {
       if (dto.parentId !== null) {
         if (dto.parentId === id) {
-          throw new BadRequestException('A category cannot be its own parent.');
+          throw new BadRequestException(
+            coded('CATEGORY_DEPTH', 'A category cannot be its own parent.'),
+          );
         }
         await this.assertCanBeParent(dto.parentId);
         const children = await this.categories.count({
@@ -114,7 +120,10 @@ export class CategoriesService {
         });
         if (children > 0) {
           throw new BadRequestException(
-            'This category has subcategories, so it cannot become one.',
+            coded(
+              'CATEGORY_DEPTH',
+              'This category has subcategories, so it cannot become one.',
+            ),
           );
         }
       }
@@ -136,18 +145,27 @@ export class CategoriesService {
     ]);
     if (inUse > 0) {
       throw new ConflictException(
-        `This category still has ${inUse} product(s). Move them to another category first.`,
+        coded(
+          'CATEGORY_IN_USE',
+          `This category still has ${inUse} product(s). Move them to another category first.`,
+        ),
       );
     }
     if (children > 0) {
       throw new ConflictException(
-        `This category still has ${children} subcategory(ies). Move or delete them first.`,
+        coded(
+          'CATEGORY_IN_USE',
+          `This category still has ${children} subcategory(ies). Move or delete them first.`,
+        ),
       );
     }
     // Deleted products keep their category for order history.
     if (linked > 0) {
       throw new ConflictException(
-        `This category is still linked to ${linked} deleted product(s) kept for order history, so it cannot be removed. Rename it instead.`,
+        coded(
+          'CATEGORY_IN_USE',
+          `This category is still linked to ${linked} deleted product(s) kept for order history, so it cannot be removed. Rename it instead.`,
+        ),
       );
     }
     await this.categories.remove(category);
@@ -163,13 +181,23 @@ export class CategoriesService {
       name !== undefined &&
       (await this.categories.exists({ where: { name, ...other } }))
     ) {
-      throw new ConflictException('A category with this name already exists.');
+      throw new ConflictException(
+        coded(
+          'CATEGORY_NAME_TAKEN',
+          'A category with this name already exists.',
+        ),
+      );
     }
     if (
       slug !== undefined &&
       (await this.categories.exists({ where: { slug, ...other } }))
     ) {
-      throw new ConflictException('A category with this slug already exists.');
+      throw new ConflictException(
+        coded(
+          'CATEGORY_NAME_TAKEN',
+          'A category with this slug already exists.',
+        ),
+      );
     }
   }
 
@@ -180,7 +208,10 @@ export class CategoriesService {
     }
     if (parent.parentId !== null) {
       throw new BadRequestException(
-        'Categories are two levels deep; the parent must be a top-level category.',
+        coded(
+          'CATEGORY_DEPTH',
+          'Categories are two levels deep; the parent must be a top-level category.',
+        ),
       );
     }
   }

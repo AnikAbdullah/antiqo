@@ -23,6 +23,7 @@ import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { PasswordResetToken } from './entities/password-reset-token.entity';
 import { RefreshToken } from './entities/refresh-token.entity';
+import { coded } from '../common/errors/error-codes';
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 const RESET_TOKEN_TTL_MS = 1000 * 60 * 60;
@@ -43,7 +44,9 @@ export class AuthService {
   async register(dto: RegisterDto) {
     const existing = await this.usersService.findByEmail(dto.email);
     if (existing) {
-      throw new ConflictException('An account with this email already exists.');
+      throw new ConflictException(
+        coded('EMAIL_TAKEN', 'An account with this email already exists.'),
+      );
     }
 
     const passwordHash = await argon2.hash(dto.password);
@@ -60,15 +63,21 @@ export class AuthService {
   async login(dto: LoginDto) {
     const user = await this.usersService.findByEmail(dto.email);
     if (!user) {
-      throw new UnauthorizedException('Email or password is wrong.');
+      throw new UnauthorizedException(
+        coded('INVALID_CREDENTIALS', 'Email or password is wrong.'),
+      );
     }
 
     const passwordOk = await argon2.verify(user.passwordHash, dto.password);
     if (!passwordOk) {
-      throw new UnauthorizedException('Email or password is wrong.');
+      throw new UnauthorizedException(
+        coded('INVALID_CREDENTIALS', 'Email or password is wrong.'),
+      );
     }
     if (user.status === UserStatus.SUSPENDED) {
-      throw new ForbiddenException('This account is suspended.');
+      throw new ForbiddenException(
+        coded('ACCOUNT_SUSPENDED', 'This account is suspended.'),
+      );
     }
 
     return this.startSession(user);
@@ -81,17 +90,25 @@ export class AuthService {
       where: { tokenHash: hashToken(rawToken) },
     });
     if (!record) {
-      throw new UnauthorizedException('Invalid refresh token.');
+      throw new UnauthorizedException(
+        coded('REFRESH_TOKEN_INVALID', 'Invalid refresh token.'),
+      );
     }
     if (record.revokedAt) {
       await this.revokeFamily(record.familyId);
       throw new UnauthorizedException(
-        'This refresh token was already used. Please log in again.',
+        coded(
+          'REFRESH_TOKEN_REUSED',
+          'This refresh token was already used. Please log in again.',
+        ),
       );
     }
     if (record.expiresAt.getTime() < Date.now()) {
       throw new UnauthorizedException(
-        'Your session has expired. Please log in again.',
+        coded(
+          'SESSION_EXPIRED',
+          'Your session has expired. Please log in again.',
+        ),
       );
     }
 
@@ -102,14 +119,19 @@ export class AuthService {
     if (!claimed.affected) {
       await this.revokeFamily(record.familyId);
       throw new UnauthorizedException(
-        'This refresh token was already used. Please log in again.',
+        coded(
+          'REFRESH_TOKEN_REUSED',
+          'This refresh token was already used. Please log in again.',
+        ),
       );
     }
 
     const user = await this.usersService.findOptionalById(record.userId);
     if (!user || user.deletedAt || user.status === UserStatus.SUSPENDED) {
       await this.revokeFamily(record.familyId);
-      throw new UnauthorizedException('This account cannot sign in.');
+      throw new UnauthorizedException(
+        coded('ACCOUNT_DELETED', 'This account cannot sign in.'),
+      );
     }
     return this.startSession(user, record.familyId);
   }
@@ -158,17 +180,23 @@ export class AuthService {
       where: { tokenHash: hashToken(dto.token) },
     });
     if (!record || record.usedAt) {
-      throw new BadRequestException('Invalid reset token.');
+      throw new BadRequestException(
+        coded('RESET_TOKEN_INVALID', 'Invalid reset token.'),
+      );
     }
     if (record.expiresAt.getTime() < Date.now()) {
-      throw new BadRequestException('Reset token has expired.');
+      throw new BadRequestException(
+        coded('RESET_TOKEN_EXPIRED', 'Reset token has expired.'),
+      );
     }
     const claimed = await this.resetTokens.update(
       { id: record.id, usedAt: IsNull() },
       { usedAt: new Date() },
     );
     if (!claimed.affected) {
-      throw new BadRequestException('Invalid reset token.');
+      throw new BadRequestException(
+        coded('RESET_TOKEN_INVALID', 'Invalid reset token.'),
+      );
     }
 
     const passwordHash = await argon2.hash(dto.newPassword);

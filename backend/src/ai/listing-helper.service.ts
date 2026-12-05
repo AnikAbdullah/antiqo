@@ -18,6 +18,7 @@ import {
   AiUnavailableError,
 } from './providers/ai-provider.interface';
 import type { AiProvider } from './providers/ai-provider.interface';
+import { coded } from '../common/errors/error-codes';
 
 export const LISTING_SCHEMA = {
   type: 'object',
@@ -80,7 +81,10 @@ export class ListingHelperService {
   async draft(user: AuthUser, dto: ListingDraftDto): Promise<ListingDraft> {
     if (!this.provider.isConfigured()) {
       throw new ServiceUnavailableException(
-        'The AI listing helper is turned off on this server (GEMINI_API_KEY is not set).',
+        coded(
+          'AI_DISABLED',
+          'The AI listing helper is turned off on this server (GEMINI_API_KEY is not set).',
+        ),
       );
     }
     const categories = await this.categories.find({ order: { name: 'ASC' } });
@@ -109,12 +113,18 @@ export class ListingHelperService {
       }
       if (error instanceof AiBusyError) {
         throw new ServiceUnavailableException(
-          'The AI helper is busy right now. Please try again in a minute.',
+          coded(
+            'AI_UNAVAILABLE',
+            'The AI helper is busy right now. Please try again in a minute.',
+          ),
         );
       }
       if (error instanceof AiUnavailableError) {
         throw new ServiceUnavailableException(
-          'The AI helper is not available right now. Please try again later.',
+          coded(
+            'AI_UNAVAILABLE',
+            'The AI helper is not available right now. Please try again later.',
+          ),
         );
       }
       throw error;

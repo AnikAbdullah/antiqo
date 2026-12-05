@@ -6,6 +6,7 @@ import { UserStatus } from '../../common/enums/user-status.enum';
 import { AuthUser } from '../../common/interfaces/authenticated-request.interface';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { UsersService } from '../../users/users.service';
+import { coded } from '../../common/errors/error-codes';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -23,14 +24,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: JwtPayload): Promise<AuthUser> {
     const user = await this.usersService.findOptionalById(payload.sub);
     if (!user || user.deletedAt) {
-      throw new UnauthorizedException('This account no longer exists.');
+      throw new UnauthorizedException(
+        coded('ACCOUNT_DELETED', 'This account no longer exists.'),
+      );
     }
     if (user.status === UserStatus.SUSPENDED) {
-      throw new UnauthorizedException('This account is suspended.');
+      throw new UnauthorizedException(
+        coded('ACCOUNT_SUSPENDED', 'This account is suspended.'),
+      );
     }
     if (payload.tv !== user.tokenVersion) {
       throw new UnauthorizedException(
-        'Your session has ended. Please log in again.',
+        coded(
+          'SESSION_EXPIRED',
+          'Your session has ended. Please log in again.',
+        ),
       );
     }
     return {

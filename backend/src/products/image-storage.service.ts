@@ -4,6 +4,7 @@ import { mkdirSync } from 'fs';
 import { unlink, writeFile } from 'fs/promises';
 import { basename, join } from 'path';
 import sharp from 'sharp';
+import { coded } from '../common/errors/error-codes';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -39,11 +40,13 @@ export class ImageStorageService {
     try {
       format = (await source.metadata()).format;
     } catch {
-      throw new BadRequestException('The file is not a valid image.');
+      throw new BadRequestException(
+        coded('IMAGE_INVALID', 'The file is not a valid image.'),
+      );
     }
     if (!format || !ALLOWED_FORMATS.has(format)) {
       throw new BadRequestException(
-        'Only JPEG, PNG and WebP images are allowed.',
+        coded('IMAGE_INVALID', 'Only JPEG, PNG and WebP images are allowed.'),
       );
     }
 
@@ -75,7 +78,9 @@ export class ImageStorageService {
         `${PUBLIC_PREFIX}/${fullName}`,
         `${PUBLIC_PREFIX}/${thumbName}`,
       ]);
-      throw new BadRequestException('The image could not be processed.');
+      throw new BadRequestException(
+        coded('IMAGE_INVALID', 'The image could not be processed.'),
+      );
     }
 
     return {

@@ -22,6 +22,7 @@ import {
   AiUnavailableError,
 } from './providers/ai-provider.interface';
 import type { AiProvider, AiTurn } from './providers/ai-provider.interface';
+import { coded } from '../common/errors/error-codes';
 
 // Each reply may take a few model rounds (call tools, read results, answer).
 export const MAX_ROUNDS = 4;
@@ -78,7 +79,10 @@ export class AssistantService {
   assertEnabled() {
     if (!this.provider.isConfigured()) {
       throw new ServiceUnavailableException(
-        'The AI assistant is turned off on this server (GEMINI_API_KEY is not set).',
+        coded(
+          'AI_DISABLED',
+          'The AI assistant is turned off on this server (GEMINI_API_KEY is not set).',
+        ),
       );
     }
   }
@@ -90,7 +94,10 @@ export class AssistantService {
     this.assertEnabled();
     const text = plainText(dto.message);
     if (!text) {
-      throw new HttpException('The message is empty.', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        coded('MESSAGE_EMPTY', 'The message is empty.'),
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const existing = dto.conversationId
       ? await this.ownConversation(user, dto.conversationId)

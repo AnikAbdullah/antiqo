@@ -10,6 +10,7 @@ import { OrderStatus } from '../common/enums/order-status.enum';
 import { Order } from '../orders/entities/order.entity';
 import { Review } from './entities/review.entity';
 import { CreateReviewDto } from './dto/create-review.dto';
+import { coded } from '../common/errors/error-codes';
 
 @Injectable()
 export class ReviewsService {
@@ -29,14 +30,19 @@ export class ReviewsService {
     }
     if (order.status !== OrderStatus.DELIVERED) {
       throw new BadRequestException(
-        'You can review an order once it has been delivered.',
+        coded(
+          'REVIEW_NOT_ALLOWED',
+          'You can review an order once it has been delivered.',
+        ),
       );
     }
     const existing = await this.reviews.findOne({
       where: { orderId: order.id },
     });
     if (existing) {
-      throw new ConflictException('You have already reviewed this order.');
+      throw new ConflictException(
+        coded('REVIEW_EXISTS', 'You have already reviewed this order.'),
+      );
     }
     const review = await this.reviews.save(
       this.reviews.create({

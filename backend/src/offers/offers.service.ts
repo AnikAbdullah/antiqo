@@ -23,6 +23,7 @@ import { Offer } from './entities/offer.entity';
 import { OffersQueryDto } from './dto/offers-query.dto';
 import { SubmitOfferDto } from './dto/submit-offer.dto';
 import { assertOfferUsable, isOfferExpired } from './offer-rules';
+import { coded } from '../common/errors/error-codes';
 
 const ACCEPTANCE_WINDOW_MS = 1000 * 60 * 60 * 48;
 
@@ -51,26 +52,39 @@ export class OffersService {
       throw new NotFoundException('Product not found.');
     }
     if (product.status !== ProductStatus.ACTIVE) {
-      throw new BadRequestException('This product is not available.');
+      throw new BadRequestException(
+        coded('PRODUCT_UNAVAILABLE', 'This product is not available.'),
+      );
     }
     if (product.shop.sellerId === buyerId) {
       throw new BadRequestException(
-        'You cannot make an offer on your own product.',
+        coded(
+          'SELF_NOT_ALLOWED',
+          'You cannot make an offer on your own product.',
+        ),
       );
     }
     if (dto.quantity > product.stock) {
       throw new BadRequestException(
-        `Only ${product.stock} of "${product.title}" in stock.`,
+        coded(
+          'STOCK_INSUFFICIENT',
+          `Only ${product.stock} of "${product.title}" in stock.`,
+        ),
       );
     }
     const offered = toPaisa(dto.price);
     const listPrice = toPaisa(product.price);
     if (offered <= 0) {
-      throw new BadRequestException('An offer must be more than zero.');
+      throw new BadRequestException(
+        coded('OFFER_PRICE_INVALID', 'An offer must be more than zero.'),
+      );
     }
     if (offered >= listPrice) {
       throw new BadRequestException(
-        `An offer must be below the list price of ${product.price}.`,
+        coded(
+          'OFFER_PRICE_INVALID',
+          `An offer must be below the list price of ${product.price}.`,
+        ),
       );
     }
     const open = await this.offers.findOne({
@@ -82,7 +96,10 @@ export class OffersService {
     });
     if (open && !isOfferExpired(open)) {
       throw new ConflictException(
-        'You already have an open offer on this product.',
+        coded(
+          'OFFER_ALREADY_OPEN',
+          'You already have an open offer on this product.',
+        ),
       );
     }
 
@@ -147,7 +164,9 @@ export class OffersService {
   async accept(sellerId: number, id: number) {
     const offer = await this.findSellerOffer(sellerId, id);
     if (offer.status !== OfferStatus.PENDING) {
-      throw new BadRequestException('Only a pending offer can be accepted.');
+      throw new BadRequestException(
+        coded('OFFER_NOT_PENDING', 'Only a pending offer can be accepted.'),
+      );
     }
     offer.status = OfferStatus.ACCEPTED;
     offer.expiresAt = new Date(Date.now() + ACCEPTANCE_WINDOW_MS);
@@ -159,7 +178,9 @@ export class OffersService {
   async reject(sellerId: number, id: number) {
     const offer = await this.findSellerOffer(sellerId, id);
     if (offer.status !== OfferStatus.PENDING) {
-      throw new BadRequestException('Only a pending offer can be rejected.');
+      throw new BadRequestException(
+        coded('OFFER_NOT_PENDING', 'Only a pending offer can be rejected.'),
+      );
     }
     offer.status = OfferStatus.REJECTED;
     const saved = await this.offers.save(offer);
@@ -198,11 +219,16 @@ export class OffersService {
 
     const product = offer.product;
     if (product.status !== ProductStatus.ACTIVE) {
-      throw new BadRequestException('This product is not available.');
+      throw new BadRequestException(
+        coded('PRODUCT_UNAVAILABLE', 'This product is not available.'),
+      );
     }
     if (offer.quantity > product.stock) {
       throw new BadRequestException(
-        `Only ${product.stock} of "${product.title}" in stock.`,
+        coded(
+          'STOCK_INSUFFICIENT',
+          `Only ${product.stock} of "${product.title}" in stock.`,
+        ),
       );
     }
     const anyItem = await this.cartItems.findOne({
@@ -211,7 +237,10 @@ export class OffersService {
     });
     if (anyItem && anyItem.product.shopId !== product.shopId) {
       throw new BadRequestException(
-        'Your cart can only hold items from one shop. Clear it first.',
+        coded(
+          'CART_SINGLE_SHOP',
+          'Your cart can only hold items from one shop. Clear it first.',
+        ),
       );
     }
 
@@ -295,7 +324,9 @@ export class OffersService {
     }
     const shop = await this.shops.findOne({ where: { sellerId } });
     if (!shop || offer.product.shopId !== shop.id) {
-      throw new ForbiddenException('This offer is not for your shop.');
+      throw new ForbiddenException(
+        coded('NOT_OWNER', 'This offer is not for your shop.'),
+      );
     }
     return offer;
   }

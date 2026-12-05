@@ -3,6 +3,7 @@ import { EntityManager } from 'typeorm';
 import { openBusiness } from '../orders/open-business';
 import { retireProducts } from '../products/retire-products';
 import { Shop } from './entities/shop.entity';
+import { coded } from '../common/errors/error-codes';
 
 // Closes a shop inside the caller's transaction: refused while orders or
 // returns are unfinished, otherwise every product is soft-deleted and the
@@ -11,7 +12,10 @@ export async function closeShop(manager: EntityManager, shop: Shop) {
   const open = await openBusiness(manager, { shopId: shop.id });
   if (open.orders || open.returns) {
     throw new ConflictException(
-      `The shop still has ${unfinished(open)}. Finish them before closing it.`,
+      coded(
+        'UNFINISHED_BUSINESS',
+        `The shop still has ${unfinished(open)}. Finish them before closing it.`,
+      ),
     );
   }
   const retired = await retireProducts(manager, { shopId: shop.id });

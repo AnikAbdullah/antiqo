@@ -24,6 +24,7 @@ import { Product } from '../products/entities/product.entity';
 import { Report } from '../reports/entities/report.entity';
 import { CreateCommentDto } from './dto/comment.dto';
 import { ProductComment } from './entities/product-comment.entity';
+import { coded } from '../common/errors/error-codes';
 
 export const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
@@ -100,11 +101,15 @@ export class CommentsService {
   async create(user: AuthUser, productId: number, dto: CreateCommentDto) {
     const product = await this.productOrFail(productId);
     if (product.status !== ProductStatus.ACTIVE) {
-      throw new BadRequestException('This product is not open for questions.');
+      throw new BadRequestException(
+        coded('COMMENTS_CLOSED', 'This product is not open for questions.'),
+      );
     }
     const body = plainText(dto.body);
     if (!body) {
-      throw new BadRequestException('The comment is empty.');
+      throw new BadRequestException(
+        coded('MESSAGE_EMPTY', 'The comment is empty.'),
+      );
     }
 
     let parent: ProductComment | null = null;
@@ -115,7 +120,10 @@ export class CommentsService {
       }
       if (parent.parentId) {
         throw new BadRequestException(
-          'Replies go under the original question, not under another reply.',
+          coded(
+            'REPLY_DEPTH',
+            'Replies go under the original question, not under another reply.',
+          ),
         );
       }
     }
@@ -162,16 +170,23 @@ export class CommentsService {
   async update(user: AuthUser, id: number, rawBody: string) {
     const comment = await this.findShown(id);
     if (comment.authorId !== user.userId) {
-      throw new ForbiddenException('You can only edit your own comments.');
+      throw new ForbiddenException(
+        coded('NOT_OWNER', 'You can only edit your own comments.'),
+      );
     }
     if (Date.now() - comment.createdAt.getTime() > EDIT_WINDOW_MS) {
       throw new BadRequestException(
-        'Comments can only be edited within 15 minutes of posting.',
+        coded(
+          'EDIT_WINDOW_CLOSED',
+          'Comments can only be edited within 15 minutes of posting.',
+        ),
       );
     }
     const body = plainText(rawBody);
     if (!body) {
-      throw new BadRequestException('The comment is empty.');
+      throw new BadRequestException(
+        coded('MESSAGE_EMPTY', 'The comment is empty.'),
+      );
     }
     comment.body = body;
     comment.editedAt = new Date();
@@ -182,7 +197,9 @@ export class CommentsService {
   async remove(user: AuthUser, id: number) {
     const comment = await this.findShown(id, { allowHidden: true });
     if (comment.authorId !== user.userId && user.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('You can only delete your own comments.');
+      throw new ForbiddenException(
+        coded('NOT_OWNER', 'You can only delete your own comments.'),
+      );
     }
     comment.deletedAt = new Date();
     await this.comments.save(comment);
@@ -194,7 +211,9 @@ export class CommentsService {
     const comment = await this.findShown(id, { allowHidden: true });
     const isSeller = comment.product.shop.sellerId === user.userId;
     if (user.role !== UserRole.ADMIN && !isSeller) {
-      throw new ForbiddenException('You cannot moderate this comment.');
+      throw new ForbiddenException(
+        coded('NOT_OWNER', 'You cannot moderate this comment.'),
+      );
     }
     comment.status = hidden ? CommentStatus.HIDDEN : CommentStatus.VISIBLE;
     await this.comments.save(comment);
@@ -207,7 +226,9 @@ export class CommentsService {
   async report(user: AuthUser, id: number, reason: string) {
     const comment = await this.findShown(id);
     if (comment.authorId === user.userId) {
-      throw new BadRequestException('You cannot report your own comment.');
+      throw new BadRequestException(
+        coded('SELF_NOT_ALLOWED', 'You cannot report your own comment.'),
+      );
     }
     const already = await this.reports.findOne({
       where: {
@@ -217,7 +238,9 @@ export class CommentsService {
       },
     });
     if (already) {
-      throw new ConflictException('You have already reported this comment.');
+      throw new ConflictException(
+        coded('ALREADY_REPORTED', 'You have already reported this comment.'),
+      );
     }
     const report = await this.reports.save(
       this.reports.create({

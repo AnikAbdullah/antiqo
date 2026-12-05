@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { OfferStatus } from '../common/enums/offer-status.enum';
 import { Offer } from './entities/offer.entity';
+import { coded } from '../common/errors/error-codes';
 
 export function isOfferExpired(offer: Offer, now = new Date()) {
   return !!offer.expiresAt && offer.expiresAt.getTime() < now.getTime();
@@ -20,23 +21,36 @@ export function assertOfferUsable(
     throw new NotFoundException('Offer not found.');
   }
   if (offer.buyerId !== buyerId) {
-    throw new ForbiddenException('This offer is not yours.');
+    throw new ForbiddenException(
+      coded('NOT_OWNER', 'This offer is not yours.'),
+    );
   }
   if (offer.productId !== productId) {
-    throw new BadRequestException('This offer is for a different product.');
+    throw new BadRequestException(
+      coded('OFFER_WRONG_PRODUCT', 'This offer is for a different product.'),
+    );
   }
   if (offer.status === OfferStatus.USED) {
-    throw new BadRequestException('This offer has already been used.');
+    throw new BadRequestException(
+      coded('OFFER_USED', 'This offer has already been used.'),
+    );
   }
   if (offer.status !== OfferStatus.ACCEPTED) {
-    throw new BadRequestException('Only an accepted offer can be used.');
+    throw new BadRequestException(
+      coded('OFFER_NOT_ACCEPTED', 'Only an accepted offer can be used.'),
+    );
   }
   if (isOfferExpired(offer)) {
-    throw new BadRequestException('This offer has expired.');
+    throw new BadRequestException(
+      coded('OFFER_EXPIRED', 'This offer has expired.'),
+    );
   }
   if (quantity > offer.quantity) {
     throw new BadRequestException(
-      `This offer covers at most ${offer.quantity} unit(s).`,
+      coded(
+        'OFFER_QUANTITY_EXCEEDED',
+        `This offer covers at most ${offer.quantity} unit(s).`,
+      ),
     );
   }
 }

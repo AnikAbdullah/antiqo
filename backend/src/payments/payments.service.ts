@@ -51,6 +51,7 @@ import type {
   VerifiedPayment,
 } from './providers/payment-provider.interface';
 import { GatewayError } from './providers/sslcommerz.provider';
+import { coded } from '../common/errors/error-codes';
 
 export type PaymentOutcome = 'paid' | 'failed' | 'cancelled';
 
@@ -107,7 +108,10 @@ export class PaymentsService {
   assertOnlineAvailable() {
     if (!this.provider.isConfigured()) {
       throw new ServiceUnavailableException(
-        'Online payment is not set up on this server. Choose cash on delivery.',
+        coded(
+          'ONLINE_PAYMENT_UNAVAILABLE',
+          'Online payment is not set up on this server. Choose cash on delivery.',
+        ),
       );
     }
   }
@@ -131,11 +135,16 @@ export class PaymentsService {
       throw new NotFoundException('Order not found.');
     }
     if (order.status !== OrderStatus.AWAITING_PAYMENT) {
-      throw new BadRequestException('This order is not waiting for payment.');
+      throw new BadRequestException(
+        coded('ORDER_STATUS_INVALID', 'This order is not waiting for payment.'),
+      );
     }
     if (!order.paymentDueAt || order.paymentDueAt.getTime() <= Date.now()) {
       throw new BadRequestException(
-        'The time to pay for this order has run out.',
+        coded(
+          'PAYMENT_DEADLINE_PASSED',
+          'The time to pay for this order has run out.',
+        ),
       );
     }
 
@@ -190,7 +199,10 @@ export class PaymentsService {
       await this.payments.save(payment);
       if (error instanceof GatewayError) {
         throw new BadGatewayException(
-          'The payment gateway is not available right now. Try again in a moment.',
+          coded(
+            'GATEWAY_UNAVAILABLE',
+            'The payment gateway is not available right now. Try again in a moment.',
+          ),
         );
       }
       throw error;
@@ -623,7 +635,10 @@ export class PaymentsService {
     });
     if (!payment) {
       throw new BadRequestException(
-        'This order has no online payment to refund.',
+        coded(
+          'PAYMENT_STATE_INVALID',
+          'This order has no online payment to refund.',
+        ),
       );
     }
     return this.refundPayment(payment.id, amountPaisa, reason, returnId);
@@ -652,11 +667,19 @@ export class PaymentsService {
         inFlight.reduce((sum, refund) => sum + refund.amountPaisa, 0);
       if (amountPaisa <= 0 || reserved + amountPaisa > payment.amountPaisa) {
         throw new BadRequestException(
-          `A refund cannot exceed what is left of the payment (${fromPaisa(payment.amountPaisa - reserved)}).`,
+          coded(
+            'REFUND_AMOUNT_INVALID',
+            `A refund cannot exceed what is left of the payment (${fromPaisa(payment.amountPaisa - reserved)}).`,
+          ),
         );
       }
       if (!payment.bankTranId) {
-        throw new ConflictException('The payment has no gateway reference.');
+        throw new ConflictException(
+          coded(
+            'PAYMENT_STATE_INVALID',
+            'The payment has no gateway reference.',
+          ),
+        );
       }
       return manager.save(
         manager.create(Refund, {
@@ -703,7 +726,10 @@ export class PaymentsService {
       refund.gatewayResponse = outcome.raw;
       await this.refunds.save(refund);
       throw new BadGatewayException(
-        `The gateway did not accept the refund: ${refund.failureReason}. It is saved as refund #${refund.id} so an admin can retry it.`,
+        coded(
+          'GATEWAY_REFUND_FAILED',
+          `The gateway did not accept the refund: ${refund.failureReason}. It is saved as refund #${refund.id} so an admin can retry it.`,
+        ),
       );
     }
 
@@ -756,7 +782,9 @@ export class PaymentsService {
       where: { returnId, status: Not(RefundStatus.FAILED) },
     });
     if (existing > 0) {
-      throw new ConflictException('This return already has a refund.');
+      throw new ConflictException(
+        coded('REFUND_EXISTS', 'This return already has a refund.'),
+      );
     }
   }
 
@@ -767,7 +795,10 @@ export class PaymentsService {
     }
     if (refund.status !== RefundStatus.FAILED || refund.method !== 'gateway') {
       throw new BadRequestException(
-        'Only a failed gateway refund can be retried.',
+        coded(
+          'REFUND_NOT_RETRYABLE',
+          'Only a failed gateway refund can be retried.',
+        ),
       );
     }
     const claimed = await this.refunds.update(

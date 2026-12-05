@@ -25,6 +25,7 @@ import { Return } from './entities/return.entity';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { InspectReturnDto } from './dto/inspect-return.dto';
 import { RecordRefundDto } from './dto/record-refund.dto';
+import { coded } from '../common/errors/error-codes';
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
@@ -61,15 +62,22 @@ export class ReturnsService {
       throw new NotFoundException('Order not found.');
     }
     if (order.buyerId !== buyerId) {
-      throw new ForbiddenException('This order is not yours.');
+      throw new ForbiddenException(
+        coded('NOT_OWNER', 'This order is not yours.'),
+      );
     }
     if (order.status !== OrderStatus.DELIVERED) {
-      throw new BadRequestException('You can only return a delivered order.');
+      throw new BadRequestException(
+        coded('ORDER_STATUS_INVALID', 'You can only return a delivered order.'),
+      );
     }
     const deliveredAt = order.deliveredAt ?? order.updatedAt;
     if (Date.now() > deliveredAt.getTime() + this.windowDays * DAY_MS) {
       throw new BadRequestException(
-        `The return window (${this.windowDays} days after delivery) has closed.`,
+        coded(
+          'RETURN_WINDOW_CLOSED',
+          `The return window (${this.windowDays} days after delivery) has closed.`,
+        ),
       );
     }
     const existing = await this.returns.findOne({
@@ -77,7 +85,10 @@ export class ReturnsService {
     });
     if (existing) {
       throw new ConflictException(
-        'A return has already been requested for this order.',
+        coded(
+          'RETURN_EXISTS',
+          'A return has already been requested for this order.',
+        ),
       );
     }
     const saved = await this.returns.save(
@@ -100,7 +111,10 @@ export class ReturnsService {
     }
     if (record.status !== ReturnStatus.REQUESTED) {
       throw new BadRequestException(
-        'Only a requested return can be inspected.',
+        coded(
+          'RETURN_STATUS_INVALID',
+          'Only a requested return can be inspected.',
+        ),
       );
     }
     record.status = ReturnStatus.INSPECTED;
@@ -124,7 +138,12 @@ export class ReturnsService {
         throw new NotFoundException('Return not found.');
       }
       if (record.status !== ReturnStatus.INSPECTED) {
-        throw new BadRequestException('Refund requires an inspected return.');
+        throw new BadRequestException(
+          coded(
+            'RETURN_STATUS_INVALID',
+            'Refund requires an inspected return.',
+          ),
+        );
       }
       const order = await manager.findOne(Order, {
         where: { id: record.orderId },
@@ -138,18 +157,26 @@ export class ReturnsService {
         order.paymentStatus !== PaymentStatus.PAID
       ) {
         throw new BadRequestException(
-          order.paymentMethod === PaymentMethod.COD
-            ? 'Refund requires COD to be collected first.'
-            : 'This order has no completed payment to refund.',
+          coded(
+            'PAYMENT_STATE_INVALID',
+            order.paymentMethod === PaymentMethod.COD
+              ? 'Refund requires COD to be collected first.'
+              : 'This order has no completed payment to refund.',
+          ),
         );
       }
       const paidPaisa = toPaisa(order.total);
       if (refundPaisa <= 0) {
-        throw new BadRequestException('A refund must be more than zero.');
+        throw new BadRequestException(
+          coded('REFUND_AMOUNT_INVALID', 'A refund must be more than zero.'),
+        );
       }
       if (refundPaisa > paidPaisa) {
         throw new BadRequestException(
-          `A refund cannot exceed the amount paid (${order.total}).`,
+          coded(
+            'REFUND_AMOUNT_INVALID',
+            `A refund cannot exceed the amount paid (${order.total}).`,
+          ),
         );
       }
       return order.id;
@@ -169,7 +196,7 @@ export class ReturnsService {
       });
       if (record.status !== ReturnStatus.INSPECTED) {
         throw new ConflictException(
-          'This return was refunded in the meantime.',
+          coded('ORDER_CHANGED', 'This return was refunded in the meantime.'),
         );
       }
 

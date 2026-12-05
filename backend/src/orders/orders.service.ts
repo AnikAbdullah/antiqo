@@ -35,6 +35,7 @@ import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { cancelLockedOrder } from './order-release';
 import { assertCanMove } from './order-state';
+import { coded } from '../common/errors/error-codes';
 
 const STATUS_MESSAGES: Partial<Record<OrderStatus, string>> = {
   [OrderStatus.CONFIRMED]:
@@ -83,7 +84,7 @@ export class OrdersService {
       order: { productId: 'ASC' },
     });
     if (cart.length === 0) {
-      throw new BadRequestException('Your cart is empty.');
+      throw new BadRequestException(coded('CART_EMPTY', 'Your cart is empty.'));
     }
     const deliveryFeePaisa = toPaisa(await this.settings.getDeliveryFee());
 
@@ -109,19 +110,28 @@ export class OrdersService {
         }
         if (product.status !== ProductStatus.ACTIVE) {
           throw new ConflictException(
-            `"${product.title}" is no longer available. Remove it from your cart.`,
+            coded(
+              'PRODUCT_UNAVAILABLE',
+              `"${product.title}" is no longer available. Remove it from your cart.`,
+            ),
           );
         }
         if (shopId === null) {
           shopId = product.shopId;
         } else if (product.shopId !== shopId) {
           throw new BadRequestException(
-            'Your cart can only hold items from one shop.',
+            coded(
+              'CART_SINGLE_SHOP',
+              'Your cart can only hold items from one shop.',
+            ),
           );
         }
         if (product.stock < cartItem.quantity) {
           throw new ConflictException(
-            `Not enough stock for "${product.title}".`,
+            coded(
+              'STOCK_INSUFFICIENT',
+              `Not enough stock for "${product.title}".`,
+            ),
           );
         }
 
@@ -298,7 +308,9 @@ export class OrdersService {
     const shop = await this.ownShop(sellerId);
     return this.cancel(id, 'seller', (order) => {
       if (order.shopId !== shop.id) {
-        throw new ForbiddenException('This order is not for your shop.');
+        throw new ForbiddenException(
+          coded('NOT_OWNER', 'This order is not for your shop.'),
+        );
       }
     });
   }
@@ -314,11 +326,16 @@ export class OrdersService {
   async recordCod(sellerId: number, id: number) {
     const order = await this.findSellerOrder(sellerId, id);
     if (order.paymentMethod !== PaymentMethod.COD) {
-      throw new BadRequestException('This order was paid online.');
+      throw new BadRequestException(
+        coded('PAYMENT_STATE_INVALID', 'This order was paid online.'),
+      );
     }
     if (order.status !== OrderStatus.DELIVERED) {
       throw new BadRequestException(
-        'Cash can only be recorded on a delivered order.',
+        coded(
+          'ORDER_STATUS_INVALID',
+          'Cash can only be recorded on a delivered order.',
+        ),
       );
     }
     const result = await this.orders.update(
@@ -330,7 +347,10 @@ export class OrdersService {
     );
     if (!result.affected) {
       throw new BadRequestException(
-        'Payment is already settled for this order.',
+        coded(
+          'PAYMENT_STATE_INVALID',
+          'Payment is already settled for this order.',
+        ),
       );
     }
     return this.orders.findOneOrFail({ where: { id: order.id } });
@@ -357,9 +377,12 @@ export class OrdersService {
             : [OrderStatus.PENDING];
         if (!allowed.includes(order.status)) {
           throw new BadRequestException(
-            by === 'seller'
-              ? 'Only a pending order can be rejected.'
-              : 'Only a pending or unpaid order can be cancelled.',
+            coded(
+              'ORDER_STATUS_INVALID',
+              by === 'seller'
+                ? 'Only a pending order can be rejected.'
+                : 'Only a pending or unpaid order can be cancelled.',
+            ),
           );
         }
         const wasAwaitingPayment =
@@ -410,7 +433,10 @@ export class OrdersService {
     assertCanMove(from, to);
     if (order.status !== from) {
       throw new BadRequestException(
-        `Only a ${from} order can be marked ${to}.`,
+        coded(
+          'ORDER_STATUS_INVALID',
+          `Only a ${from} order can be marked ${to}.`,
+        ),
       );
     }
     const result = await this.orders.update(
@@ -419,7 +445,10 @@ export class OrdersService {
     );
     if (!result.affected) {
       throw new ConflictException(
-        'This order changed in the meantime. Refresh and try again.',
+        coded(
+          'ORDER_CHANGED',
+          'This order changed in the meantime. Refresh and try again.',
+        ),
       );
     }
     await this.notifications.notify(order.buyerId, {
@@ -490,7 +519,9 @@ export class OrdersService {
     }
     const shop = await this.ownShop(sellerId);
     if (order.shopId !== shop.id) {
-      throw new ForbiddenException('This order is not for your shop.');
+      throw new ForbiddenException(
+        coded('NOT_OWNER', 'This order is not for your shop.'),
+      );
     }
     return order;
   }

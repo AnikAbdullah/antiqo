@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Repository } from 'typeorm';
 import { AiRequest } from './entities/ai-request.entity';
+import { coded } from '../common/errors/error-codes';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -27,7 +28,10 @@ export class AiUsageService {
     });
     if (used >= this.dailyLimit) {
       throw new HttpException(
-        `You have used all ${this.dailyLimit} AI requests for today. Please try again tomorrow.`,
+        coded(
+          'AI_DAILY_LIMIT',
+          `You have used all ${this.dailyLimit} AI requests for today. Please try again tomorrow.`,
+        ),
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }

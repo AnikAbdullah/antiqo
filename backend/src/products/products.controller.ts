@@ -22,6 +22,7 @@ import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES } from './image-storage.service';
 import { ProductSearchService } from './product-search.service';
+import { coded } from '../common/errors/error-codes';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ReorderImagesDto } from './dto/reorder-images.dto';
@@ -40,7 +41,9 @@ const imageUpload = {
   ) => {
     if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
       cb(
-        new BadRequestException('Only JPEG, PNG and WebP images are allowed.'),
+        new BadRequestException(
+          coded('IMAGE_INVALID', 'Only JPEG, PNG and WebP images are allowed.'),
+        ),
         false,
       );
       return;

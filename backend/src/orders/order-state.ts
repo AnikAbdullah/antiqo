@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { OrderStatus } from '../common/enums/order-status.enum';
+import { coded } from '../common/errors/error-codes';
 
 // Every allowed order status change, in one place.
 const TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -18,7 +19,10 @@ export function canMove(from: OrderStatus, to: OrderStatus) {
 export function assertCanMove(from: OrderStatus, to: OrderStatus) {
   if (!canMove(from, to)) {
     throw new BadRequestException(
-      `An order that is ${from.replace('_', ' ')} cannot be moved to ${to.replace('_', ' ')}.`,
+      coded(
+        'ORDER_STATUS_INVALID',
+        `An order that is ${from.replace('_', ' ')} cannot be moved to ${to.replace('_', ' ')}.`,
+      ),
     );
   }
 }

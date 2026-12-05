@@ -7,6 +7,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, Repository } from 'typeorm';
 import { IdempotencyKey } from './idempotency-key.entity';
+import { coded } from '../common/errors/error-codes';
 
 const KEEP_MS = 24 * 60 * 60 * 1000;
 
@@ -31,12 +32,18 @@ export class IdempotencyService {
     } else if (existing) {
       if (existing.requestHash !== requestHash) {
         throw new UnprocessableEntityException(
-          'This Idempotency-Key was already used for a different request.',
+          coded(
+            'IDEMPOTENCY_KEY_REUSED',
+            'This Idempotency-Key was already used for a different request.',
+          ),
         );
       }
       if (existing.statusCode === null) {
         throw new ConflictException(
-          'A request with this Idempotency-Key is still being processed.',
+          coded(
+            'IDEMPOTENCY_IN_PROGRESS',
+            'A request with this Idempotency-Key is still being processed.',
+          ),
         );
       }
       return { kind: 'replay', body: existing.responseBody };
@@ -50,7 +57,10 @@ export class IdempotencyService {
     } catch {
       // Lost a race with an identical request that started a moment earlier.
       throw new ConflictException(
-        'A request with this Idempotency-Key is still being processed.',
+        coded(
+          'IDEMPOTENCY_IN_PROGRESS',
+          'A request with this Idempotency-Key is still being processed.',
+        ),
       );
     }
   }

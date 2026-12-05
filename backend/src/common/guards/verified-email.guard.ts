@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { REQUIRE_VERIFIED_EMAIL_KEY } from '../decorators/require-verified-email.decorator';
 import { AuthenticatedRequest } from '../interfaces/authenticated-request.interface';
+import { coded } from '../errors/error-codes';
 
 @Injectable()
 export class VerifiedEmailGuard implements CanActivate {
@@ -33,7 +34,10 @@ export class VerifiedEmailGuard implements CanActivate {
       return true;
     }
     throw new ForbiddenException(
-      'Please verify your email address before doing this.',
+      coded(
+        'EMAIL_NOT_VERIFIED',
+        'Please verify your email address before doing this.',
+      ),
     );
   }
 }

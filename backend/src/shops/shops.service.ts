@@ -14,6 +14,7 @@ import { closeShop } from './close-shop';
 import { Shop } from './entities/shop.entity';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
+import { coded } from '../common/errors/error-codes';
 
 @Injectable()
 export class ShopsService {
@@ -38,11 +39,13 @@ export class ShopsService {
     }
     if (existing?.approvalStatus === ApprovalStatus.PENDING) {
       throw new ConflictException(
-        'Your shop application is still under review.',
+        coded('SHOP_PENDING', 'Your shop application is still under review.'),
       );
     }
     if (existing?.approvalStatus === ApprovalStatus.APPROVED) {
-      throw new ConflictException('You already have a shop.');
+      throw new ConflictException(
+        coded('SHOP_EXISTS', 'You already have a shop.'),
+      );
     }
     if (existing) {
       existing.name = dto.name;
@@ -71,7 +74,7 @@ export class ShopsService {
   async updateOwn(sellerId: number, dto: UpdateShopDto) {
     const shop = await this.getOwn(sellerId);
     if (shop.deletedAt) {
-      throw new ConflictException('Your shop is closed.');
+      throw new ConflictException(coded('SHOP_CLOSED', 'Your shop is closed.'));
     }
     if (dto.name !== undefined) {
       shop.name = dto.name;
@@ -140,7 +143,9 @@ export class ShopsService {
         throw new NotFoundException('You do not have a shop yet.');
       }
       if (shop.deletedAt) {
-        throw new ConflictException('Your shop is already closed.');
+        throw new ConflictException(
+          coded('SHOP_CLOSED', 'Your shop is already closed.'),
+        );
       }
       return closeShop(manager, shop);
     });
@@ -153,7 +158,7 @@ export class ShopsService {
       throw new NotFoundException('Shop not found.');
     }
     if (shop.deletedAt) {
-      throw new ConflictException('This shop is closed.');
+      throw new ConflictException(coded('SHOP_CLOSED', 'This shop is closed.'));
     }
     return shop;
   }

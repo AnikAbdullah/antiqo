@@ -28,6 +28,7 @@ import { Shop } from '../shops/entities/shop.entity';
 import { Wishlist } from '../wishlists/entities/wishlist.entity';
 import { EmailVerificationToken } from './entities/email-verification-token.entity';
 import { User } from './entities/user.entity';
+import { coded } from '../common/errors/error-codes';
 
 @Injectable()
 export class UsersService {
@@ -95,7 +96,9 @@ export class UsersService {
   }) {
     const existing = await this.findByEmail(data.email);
     if (existing) {
-      throw new ConflictException('An account with this email already exists.');
+      throw new ConflictException(
+        coded('EMAIL_TAKEN', 'An account with this email already exists.'),
+      );
     }
     const passwordHash = await argon2.hash(data.password);
     return this.createUser({
@@ -109,7 +112,9 @@ export class UsersService {
   async setStatus(id: number, status: UserStatus) {
     const user = await this.findById(id);
     if (user.deletedAt) {
-      throw new ConflictException('This account has been deleted.');
+      throw new ConflictException(
+        coded('ACCOUNT_DELETED', 'This account has been deleted.'),
+      );
     }
     user.status = status;
     const saved = await this.users.save(user);
@@ -141,11 +146,16 @@ export class UsersService {
     const user = await this.findById(userId);
     const currentOk = await argon2.verify(user.passwordHash, currentPassword);
     if (!currentOk) {
-      throw new BadRequestException('Current password is wrong.');
+      throw new BadRequestException(
+        coded('WRONG_PASSWORD', 'Current password is wrong.'),
+      );
     }
     if (currentPassword === newPassword) {
       throw new BadRequestException(
-        'New password must be different from the current one.',
+        coded(
+          'PASSWORD_UNCHANGED',
+          'New password must be different from the current one.',
+        ),
       );
     }
     await this.updatePasswordHash(userId, await argon2.hash(newPassword));
@@ -184,7 +194,9 @@ export class UsersService {
   async requestEmailVerification(userId: number) {
     const user = await this.findById(userId);
     if (user.emailVerified) {
-      throw new BadRequestException('Email is already verified.');
+      throw new BadRequestException(
+        coded('EMAIL_ALREADY_VERIFIED', 'Email is already verified.'),
+      );
     }
     const rawToken = createToken();
     await this.verificationTokens.update(
@@ -208,17 +220,23 @@ export class UsersService {
       where: { tokenHash: hashToken(rawToken) },
     });
     if (!record || record.usedAt) {
-      throw new BadRequestException('Invalid verification token.');
+      throw new BadRequestException(
+        coded('VERIFICATION_TOKEN_INVALID', 'Invalid verification token.'),
+      );
     }
     if (record.expiresAt.getTime() < Date.now()) {
-      throw new BadRequestException('Verification token has expired.');
+      throw new BadRequestException(
+        coded('VERIFICATION_TOKEN_EXPIRED', 'Verification token has expired.'),
+      );
     }
     const claimed = await this.verificationTokens.update(
       { id: record.id, usedAt: IsNull() },
       { usedAt: new Date() },
     );
     if (!claimed.affected) {
-      throw new BadRequestException('Invalid verification token.');
+      throw new BadRequestException(
+        coded('VERIFICATION_TOKEN_INVALID', 'Invalid verification token.'),
+      );
     }
     await this.users.update({ id: record.userId }, { emailVerified: true });
     return { verified: true };
@@ -234,10 +252,14 @@ export class UsersService {
   async deleteAccount(userId: number, password: string) {
     const user = await this.findById(userId);
     if (user.role === UserRole.ADMIN) {
-      throw new ForbiddenException('Admin accounts cannot be deleted.');
+      throw new ForbiddenException(
+        coded('ADMIN_NOT_DELETABLE', 'Admin accounts cannot be deleted.'),
+      );
     }
     if (!(await argon2.verify(user.passwordHash, password))) {
-      throw new BadRequestException('Password is wrong.');
+      throw new BadRequestException(
+        coded('WRONG_PASSWORD', 'Password is wrong.'),
+      );
     }
     const unusableHash = await argon2.hash(randomBytes(32).toString('hex'));
 
@@ -252,7 +274,10 @@ export class UsersService {
       const asBuyer = await openBusiness(manager, { buyerId: userId });
       if (asBuyer.orders || asBuyer.returns) {
         throw new ConflictException(
-          `You still have ${unfinished(asBuyer)}. Wait until they are finished before deleting your account.`,
+          coded(
+            'UNFINISHED_BUSINESS',
+            `You still have ${unfinished(asBuyer)}. Wait until they are finished before deleting your account.`,
+          ),
         );
       }
       const shop = await manager.getRepository(Shop).findOne({

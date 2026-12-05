@@ -12,6 +12,7 @@ import { Observable, from, of, throwError } from 'rxjs';
 import { catchError, mergeMap } from 'rxjs/operators';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { IdempotencyService } from './idempotency.service';
+import { coded } from '../common/errors/error-codes';
 
 const VALID_KEY = /^[A-Za-z0-9_-]{8,128}$/;
 
@@ -29,7 +30,10 @@ export class IdempotencyInterceptor implements NestInterceptor {
     }
     if (!VALID_KEY.test(key)) {
       throw new BadRequestException(
-        'Idempotency-Key must be 8-128 letters, digits, dashes or underscores.',
+        coded(
+          'IDEMPOTENCY_KEY_INVALID',
+          'Idempotency-Key must be 8-128 letters, digits, dashes or underscores.',
+        ),
       );
     }
     const requestHash = createHash('sha256')

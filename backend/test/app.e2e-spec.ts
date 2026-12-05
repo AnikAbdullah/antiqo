@@ -11,6 +11,14 @@ interface Envelope<T> {
   meta: { total: number; page: number; limit: number } | null;
 }
 
+interface ErrorBody {
+  success: false;
+  code: string;
+  message: string | string[];
+  errors?: { field: string; messages: string[] }[];
+  requestId: string;
+}
+
 describe('Antiqo API (e2e)', () => {
   let app: NestExpressApplication;
 
@@ -59,17 +67,30 @@ describe('Antiqo API (e2e)', () => {
     const res = await request(app.getHttpServer())
       .get('/v1/auth/me')
       .expect(401);
-    const body = res.body as Envelope<null>;
+    const body = res.body as ErrorBody;
     expect(body.success).toBe(false);
+    expect(body.code).toBe('UNAUTHORIZED');
   });
 
-  it('invalid input is rejected with 400 and field messages', async () => {
+  it('invalid input is rejected with 400 and errors by field', async () => {
     const res = await request(app.getHttpServer())
       .post('/v1/auth/register')
-      .send({})
+      .send({ email: 'not-an-email' })
       .expect(400);
-    const body = res.body as Envelope<null>;
+    const body = res.body as ErrorBody;
+    expect(body.code).toBe('VALIDATION_FAILED');
     expect(Array.isArray(body.message)).toBe(true);
-    expect(body.message.length).toBeGreaterThan(0);
+    expect(body.errors?.map((e) => e.field)).toEqual(
+      expect.arrayContaining(['name', 'email', 'password']),
+    );
+  });
+
+  it('echoes a caller request id and puts it in error bodies', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/products/999999')
+      .set('X-Request-Id', 'e2e-trace-0001')
+      .expect(404);
+    expect(res.headers['x-request-id']).toBe('e2e-trace-0001');
+    expect((res.body as ErrorBody).requestId).toBe('e2e-trace-0001');
   });
 });

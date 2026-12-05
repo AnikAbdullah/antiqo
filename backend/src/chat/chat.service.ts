@@ -36,6 +36,7 @@ import {
 } from './dto/chat.dto';
 import { Conversation } from './entities/conversation.entity';
 import { Message } from './entities/message.entity';
+import { coded } from '../common/errors/error-codes';
 
 type Side = 'requester' | 'other';
 
@@ -126,7 +127,10 @@ export class ChatService {
     }
     if (!shopId) {
       throw new BadRequestException(
-        'Say which shop to message: shopId, productId or orderId.',
+        coded(
+          'CHAT_TARGET_REQUIRED',
+          'Say which shop to message: shopId, productId or orderId.',
+        ),
       );
     }
     const shop = await this.shops.findOne({ where: { id: shopId } });
@@ -138,7 +142,9 @@ export class ChatService {
       throw new NotFoundException('Shop not found.');
     }
     if (shop.sellerId === user.userId) {
-      throw new BadRequestException('You cannot message your own shop.');
+      throw new BadRequestException(
+        coded('SELF_NOT_ALLOWED', 'You cannot message your own shop.'),
+      );
     }
 
     const { conversation, created } = await this.dataSource.transaction(
@@ -190,7 +196,9 @@ export class ChatService {
     }
     const subject = plainText(dto.subject);
     if (subject.length < 3) {
-      throw new BadRequestException('Please give the ticket a subject.');
+      throw new BadRequestException(
+        coded('TICKET_SUBJECT_REQUIRED', 'Please give the ticket a subject.'),
+      );
     }
     const ticket = await this.conversations.save(
       this.conversations.create({
@@ -292,22 +300,30 @@ export class ChatService {
     const wait = this.limiter.take(`chat:${user.userId}`);
     if (wait > 0) {
       throw new HttpException(
-        `You are sending messages too fast. Try again in ${wait}s.`,
+        coded(
+          'RATE_LIMITED',
+          `You are sending messages too fast. Try again in ${wait}s.`,
+        ),
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
     const { conversation, side } = await this.access(user, conversationId);
     if (conversation.supportStatus === SupportStatus.CLOSED) {
       throw new BadRequestException(
-        side === 'requester'
-          ? 'This ticket is closed. Reopen it to continue.'
-          : 'This ticket is closed.',
+        coded(
+          'TICKET_CLOSED',
+          side === 'requester'
+            ? 'This ticket is closed. Reopen it to continue.'
+            : 'This ticket is closed.',
+        ),
       );
     }
     await this.assertCanReply(conversation, side);
     const body = plainText(rawBody);
     if (!body) {
-      throw new BadRequestException('The message is empty.');
+      throw new BadRequestException(
+        coded('MESSAGE_EMPTY', 'The message is empty.'),
+      );
     }
 
     const message = await this.messages.save(
@@ -391,15 +407,19 @@ export class ChatService {
   async reopen(user: AuthUser, id: number) {
     const { conversation, side } = await this.access(user, id);
     if (conversation.type !== ConversationType.SUPPORT) {
-      throw new BadRequestException('Only support tickets can be reopened.');
+      throw new BadRequestException(
+        coded('NOT_A_TICKET', 'Only support tickets can be reopened.'),
+      );
     }
     if (side !== 'requester') {
       throw new ForbiddenException(
-        'Only the person who opened it can reopen it.',
+        coded('NOT_OWNER', 'Only the person who opened it can reopen it.'),
       );
     }
     if (conversation.supportStatus !== SupportStatus.CLOSED) {
-      throw new BadRequestException('This ticket is not closed.');
+      throw new BadRequestException(
+        coded('TICKET_NOT_CLOSED', 'This ticket is not closed.'),
+      );
     }
     await this.conversations.update(id, { supportStatus: SupportStatus.OPEN });
     const notice = {
@@ -456,7 +476,9 @@ export class ChatService {
         target.role !== UserRole.ADMIN ||
         target.status !== UserStatus.ACTIVE
       ) {
-        throw new BadRequestException('That user is not an active admin.');
+        throw new BadRequestException(
+          coded('ADMIN_NOT_ACTIVE', 'That user is not an active admin.'),
+        );
       }
     }
     ticket.assignedAdminId = adminId;
@@ -552,7 +574,9 @@ export class ChatService {
       conversation.type === ConversationType.SHOP &&
       conversation.shop?.deletedAt
     ) {
-      throw new BadRequestException('This shop has closed.');
+      throw new BadRequestException(
+        coded('CHAT_CLOSED', 'This shop has closed.'),
+      );
     }
     if (side === 'other') {
       const requester = await this.users.findOne({
@@ -560,7 +584,9 @@ export class ChatService {
         where: { id: conversation.requesterId },
       });
       if (requester?.deletedAt) {
-        throw new BadRequestException('This person has deleted their account.');
+        throw new BadRequestException(
+          coded('CHAT_CLOSED', 'This person has deleted their account.'),
+        );
       }
     }
   }
@@ -595,7 +621,10 @@ export class ChatService {
   private sameShop(current: number | null, next: number) {
     if (current && current !== next) {
       throw new BadRequestException(
-        'The product or order belongs to a different shop.',
+        coded(
+          'CHAT_SHOP_MISMATCH',
+          'The product or order belongs to a different shop.',
+        ),
       );
     }
     return next;

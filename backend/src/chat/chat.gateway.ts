@@ -18,6 +18,7 @@ import { parsePayload, wsHandle } from '../realtime/ws-response';
 import { ChatRealtime, chatUserRoom, conversationRoom } from './chat-realtime';
 import { ChatService } from './chat.service';
 import { ConversationRefDto, SocketSendDto, TypingDto } from './dto/chat.dto';
+import { coded } from '../common/errors/error-codes';
 
 type ChatSocket = AuthedSocket<{ joined: Set<number> }>;
 
@@ -51,7 +52,11 @@ export class ChatGateway
   async handleConnection(socket: Socket) {
     const user = await this.auth.authenticate(socket);
     if (!user) {
-      socket.emit('error', { statusCode: 401, message: 'Please log in.' });
+      socket.emit('error', {
+        statusCode: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Please log in.',
+      });
       socket.disconnect(true);
       return;
     }
@@ -144,7 +149,7 @@ export class ChatGateway
       // Only sockets that joined (and so passed the access check) may type.
       if (!socket.data.joined.has(dto.conversationId)) {
         throw new HttpException(
-          'Join the conversation first.',
+          coded('NOT_JOINED', 'Join the conversation first.'),
           HttpStatus.BAD_REQUEST,
         );
       }
@@ -163,11 +168,12 @@ export class ChatGateway
   private assertFresh(socket: ChatSocket) {
     if (isExpired(socket)) {
       socket.emit('auth:expired', {
+        code: 'SESSION_EXPIRED',
         message: 'Your session token expired. Reconnect with a new one.',
       });
       setTimeout(() => socket.disconnect(true), 0);
       throw new HttpException(
-        'Your session token expired.',
+        coded('SESSION_EXPIRED', 'Your session token expired.'),
         HttpStatus.UNAUTHORIZED,
       );
     }

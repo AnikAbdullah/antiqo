@@ -25,6 +25,7 @@ import { Report } from './entities/report.entity';
 import { CreateReportDto } from './dto/create-report.dto';
 import { ReportsQueryDto } from './dto/reports-query.dto';
 import { ResolveReportDto } from './dto/resolve-report.dto';
+import { coded } from '../common/errors/error-codes';
 
 const OUTCOME_TEXT: Record<ReportOutcome, string> = {
   [ReportOutcome.DISMISSED]:
@@ -58,7 +59,9 @@ export class ReportsService {
       throw new NotFoundException('Product not found.');
     }
     if (product.shop.sellerId === user.userId) {
-      throw new BadRequestException('You cannot report your own product.');
+      throw new BadRequestException(
+        coded('SELF_NOT_ALLOWED', 'You cannot report your own product.'),
+      );
     }
     const already = await this.reports.exists({
       where: {
@@ -69,7 +72,9 @@ export class ReportsService {
       },
     });
     if (already) {
-      throw new ConflictException('You have already reported this product.');
+      throw new ConflictException(
+        coded('ALREADY_REPORTED', 'You have already reported this product.'),
+      );
     }
     const report = await this.reports.save(
       this.reports.create({
@@ -138,7 +143,9 @@ export class ReportsService {
       throw new NotFoundException('Report not found.');
     }
     if (report.status !== ReportStatus.OPEN) {
-      throw new ConflictException('This report has already been resolved.');
+      throw new ConflictException(
+        coded('REPORT_RESOLVED', 'This report has already been resolved.'),
+      );
     }
     const { product, comment } = report;
     const ownerId = comment ? comment.authorId : product.shop.sellerId;
@@ -148,11 +155,16 @@ export class ReportsService {
     if (dto.outcome === ReportOutcome.USER_SUSPENDED) {
       if (!owner || owner.deletedAt || owner.role === UserRole.ADMIN) {
         throw new BadRequestException(
-          'This account cannot be suspended from a report.',
+          coded(
+            'NOT_SUSPENDABLE',
+            'This account cannot be suspended from a report.',
+          ),
         );
       }
       if (owner.id === admin.userId) {
-        throw new BadRequestException('You cannot suspend yourself.');
+        throw new BadRequestException(
+          coded('SELF_NOT_ALLOWED', 'You cannot suspend yourself.'),
+        );
       }
     }
     const note = dto.note ? plainText(dto.note) || null : null;

@@ -12,6 +12,7 @@ import { Offer } from '../offers/entities/offer.entity';
 import { Product } from '../products/entities/product.entity';
 import { CartItem } from './entities/cart-item.entity';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
+import { coded } from '../common/errors/error-codes';
 
 @Injectable()
 export class CartService {
@@ -30,7 +31,9 @@ export class CartService {
       throw new NotFoundException('Product not found.');
     }
     if (product.status !== ProductStatus.ACTIVE) {
-      throw new BadRequestException('This product is not available.');
+      throw new BadRequestException(
+        coded('PRODUCT_UNAVAILABLE', 'This product is not available.'),
+      );
     }
     await this.assertSingleShop(buyerId, product.shopId);
 
@@ -104,7 +107,10 @@ export class CartService {
     });
     if (anyItem && anyItem.product.shopId !== shopId) {
       throw new BadRequestException(
-        'Your cart can only hold items from one shop. Clear it first.',
+        coded(
+          'CART_SINGLE_SHOP',
+          'Your cart can only hold items from one shop. Clear it first.',
+        ),
       );
     }
   }
@@ -116,12 +122,18 @@ export class CartService {
   ) {
     if (quantity > product.stock) {
       throw new BadRequestException(
-        `Only ${product.stock} of "${product.title}" in stock.`,
+        coded(
+          'STOCK_INSUFFICIENT',
+          `Only ${product.stock} of "${product.title}" in stock.`,
+        ),
       );
     }
     if (offer && quantity > offer.quantity) {
       throw new BadRequestException(
-        `Your offer covers at most ${offer.quantity} unit(s).`,
+        coded(
+          'OFFER_QUANTITY_EXCEEDED',
+          `Your offer covers at most ${offer.quantity} unit(s).`,
+        ),
       );
     }
   }

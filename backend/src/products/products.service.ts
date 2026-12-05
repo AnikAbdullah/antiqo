@@ -22,6 +22,7 @@ import { Product } from './entities/product.entity';
 import { ImageStorageService } from './image-storage.service';
 import { ProductSearchService } from './product-search.service';
 import { retireProducts } from './retire-products';
+import { coded } from '../common/errors/error-codes';
 
 const MAX_IMAGES_PER_PRODUCT = 8;
 
@@ -43,10 +44,12 @@ export class ProductsService {
   async create(sellerId: number, dto: CreateProductDto) {
     const shop = await this.shops.findOne({ where: { sellerId } });
     if (!shop) {
-      throw new BadRequestException('You need a shop before adding products.');
+      throw new BadRequestException(
+        coded('SHOP_REQUIRED', 'You need a shop before adding products.'),
+      );
     }
     if (shop.deletedAt) {
-      throw new ConflictException('Your shop is closed.');
+      throw new ConflictException(coded('SHOP_CLOSED', 'Your shop is closed.'));
     }
     const category = await this.categories.findOne({
       where: { id: dto.categoryId },
@@ -148,7 +151,10 @@ export class ProductsService {
       const open = await openBusiness(manager, { productIds: [product.id] });
       if (open.orders > 0) {
         throw new ConflictException(
-          'Cannot delete a product that is part of active orders.',
+          coded(
+            'PRODUCT_IN_ACTIVE_ORDERS',
+            'Cannot delete a product that is part of active orders.',
+          ),
         );
       }
       await retireProducts(manager, { ids: [product.id] });
@@ -162,7 +168,9 @@ export class ProductsService {
     file: Express.Multer.File | undefined,
   ) {
     if (!file) {
-      throw new BadRequestException('No image uploaded.');
+      throw new BadRequestException(
+        coded('IMAGE_REQUIRED', 'No image uploaded.'),
+      );
     }
     const product = await this.findOwned(sellerId, productId);
     const count = await this.productImages.count({
@@ -170,7 +178,10 @@ export class ProductsService {
     });
     if (count >= MAX_IMAGES_PER_PRODUCT) {
       throw new BadRequestException(
-        `A product can have at most ${MAX_IMAGES_PER_PRODUCT} images.`,
+        coded(
+          'IMAGE_LIMIT_REACHED',
+          `A product can have at most ${MAX_IMAGES_PER_PRODUCT} images.`,
+        ),
       );
     }
 
@@ -220,7 +231,10 @@ export class ProductsService {
       images.some((image) => !unique.has(image.id))
     ) {
       throw new BadRequestException(
-        'imageIds must list every image of this product exactly once.',
+        coded(
+          'IMAGE_ORDER_INVALID',
+          'imageIds must list every image of this product exactly once.',
+        ),
       );
     }
     await this.productImages.manager.transaction(async (manager) => {
@@ -241,7 +255,9 @@ export class ProductsService {
       throw new NotFoundException('Product not found.');
     }
     if (product.deletedAt) {
-      throw new ConflictException('This product was deleted by its seller.');
+      throw new ConflictException(
+        coded('PRODUCT_DELETED', 'This product was deleted by its seller.'),
+      );
     }
     product.status = status;
     return this.products.save(product);
@@ -264,7 +280,9 @@ export class ProductsService {
     }
     const shop = await this.shops.findOne({ where: { sellerId } });
     if (!shop || product.shopId !== shop.id) {
-      throw new ForbiddenException('This product is not yours.');
+      throw new ForbiddenException(
+        coded('NOT_OWNER', 'This product is not yours.'),
+      );
     }
     return product;
   }

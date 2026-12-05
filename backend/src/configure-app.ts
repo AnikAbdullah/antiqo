@@ -8,6 +8,8 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { API_VERSION } from './common/api-version';
+import { coded } from './common/errors/error-codes';
+import { fieldErrors } from './common/errors/validation-errors';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { accessLog } from './common/middleware/access-log.middleware';
 import { requestId } from './common/middleware/request-id.middleware';
@@ -61,7 +63,9 @@ export function configureApp(app: NestExpressApplication) {
       const type = (error as { type?: string } | null)?.type;
       next(
         type === 'entity.parse.failed'
-          ? new BadRequestException('The request body is not valid JSON.')
+          ? new BadRequestException(
+              coded('INVALID_JSON', 'The request body is not valid JSON.'),
+            )
           : error,
       );
     },
@@ -72,6 +76,16 @@ export function configureApp(app: NestExpressApplication) {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      // 400 with code VALIDATION_FAILED, every message in `message` (as
+      // before) and the same grouped by field in `errors`.
+      exceptionFactory: (errors) => {
+        const byField = fieldErrors(errors);
+        return new BadRequestException({
+          code: 'VALIDATION_FAILED',
+          message: byField.flatMap((e) => e.messages),
+          errors: byField,
+        });
+      },
     }),
   );
   app.useGlobalFilters(new AllExceptionsFilter());
