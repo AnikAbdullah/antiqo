@@ -14,7 +14,7 @@ Course: CSC4161 — Advanced Programming in Web Technology · Group 8, Section D
 - **SSLCommerz** (sandbox) for online payment
 - **BullMQ** on **Redis** for background jobs (emails, payment expiry) and **@nestjs/schedule** for timed clean-up jobs
 - **class-validator** DTOs behind a global `ValidationPipe`, and a validated environment schema
-- **Swagger** at `/api/docs` with bearer auth
+- **Swagger** at `/api/docs`: every request and response schema, the error code table and bearer auth
 - **Nodemailer** for transactional email (Gmail SMTP, or Mailpit locally), sent from the job queue
 
 ## Prerequisites
@@ -149,16 +149,20 @@ It asks for the password (or reads `ADMIN_PASSWORD`), applies the same strong-pa
 
 Swagger UI: **http://localhost:3000/api/docs**
 
-1. `POST /auth/login` with a seeded account to get an `accessToken` and a `refreshToken`.
+1. `POST /v1/auth/login` with a seeded account to get an `accessToken` and a `refreshToken`.
 2. Click **Authorize**, paste the access token, and call any protected endpoint.
 
-Every response uses a consistent envelope:
+The raw OpenAPI document is at `/api/docs-json`, for generating a client.
 
-```json
-{ "success": true, "message": "OK", "data": <payload>, "meta": null }
-```
+## API contract
 
-Paginated lists put the rows in `data` and `{ total, page, limit }` in `meta`. Errors return `{ "success": false, "statusCode": ..., "message": ... }`. Every response carries an `X-Request-Id` header that also appears in the audit log.
+- **Versioning:** every route is under `/v1` (`GET /v1/products`), except `GET /` and `GET /health`. The paths in the rest of this README leave the prefix out. The Socket.IO namespaces (`/chat`, `/notifications`) are not versioned.
+- **Envelope:** every success body is `{ "success": true, "message": "OK", "data": <payload>, "meta": null }`.
+- **Response fields:** each route answers through a response class (`*-responses.dto.ts`) that lists the fields clients get, so internal columns (search vectors, gateway payloads, soft-delete markers, password hashes) never leak, and a buyer never sees the commission on their order. Swagger shows each class.
+- **Lists:** `page`, `limit` (up to 50) and `sort` (`newest`, the default, or `oldest`) on every list; review queues (pending shops, open reports) default to oldest first. The page is in `data` and `{ total, page, limit }` in `meta`. Product search has its own `sort` (relevance, price, rating).
+- **Feeds:** chat messages and product questions page by cursor instead, so new rows don't shift the pages: `limit` and `before`, where `before` is the `meta.nextBefore` of the previous page (`null` at the end).
+- **Errors:** `{ "success": false, "statusCode": 409, "code": "STOCK_INSUFFICIENT", "message": "...", "path": "/v1/cart", "requestId": "...", "timestamp": "..." }`. `code` is stable and meant for programs; `message` is for people and may change. Validation failures are `VALIDATION_FAILED` with the problems by field in `errors: [{ field, messages }]` (`items.0.quantity` for nested fields). The codes are listed in `src/common/errors/error-codes.ts` and in the Swagger description. Socket acknowledgements use the same codes.
+- **Request ids:** every response has an `X-Request-Id` header (a caller's own id is reused if it is sane). The same id is in error bodies, on every log line for that request (`[req <id>]`), in the audit log, and on the background jobs the request queued.
 
 A public **`GET /health`** endpoint returns `{ status, database, queue, uptime, timestamp }` and needs no token. `status` is `ok`, or `degraded` when Redis is unreachable (the API still answers, but emails and payment expiry wait); without the database it answers `503`.
 
@@ -193,7 +197,7 @@ Cash on delivery stays the default. Online payment goes through the free **SSLCo
 - **Paid too late?** If money arrives for an order that already expired or was cancelled, it is refunded automatically.
 - **Refunds:** cancelling or rejecting a paid order refunds it in full through the gateway; refunding an inspected return on an online order calls the SSLCommerz refund API; COD refunds are recorded as manual. Every refund is a row in `refunds`. A refund the gateway refuses is kept as `failed` and an admin can retry it with `POST /admin/refunds/:id/retry`.
 - **No double orders:** `POST /orders/checkout` and `POST /orders/:id/pay` accept an `Idempotency-Key` header (any unique string). Repeating a request with the same key returns the first answer (marked `Idempotent-Replayed: true`) instead of creating a second order; reusing a key for a different request is refused with `422`.
-- **IPN (optional):** the gateway can also notify `POST /payments/sslcommerz/ipn` server-to-server. That needs a public URL, so for a local demo run a tunnel (`cloudflared tunnel --url http://localhost:3000`) and set `PAYMENT_IPN_URL` to `<tunnel>/payments/sslcommerz/ipn`. Repeated notifications change nothing.
+- **IPN (optional):** the gateway can also notify `POST /payments/sslcommerz/ipn` server-to-server. That needs a public URL, so for a local demo run a tunnel (`cloudflared tunnel --url http://localhost:3000`) and set `PAYMENT_IPN_URL` to `<tunnel>/v1/payments/sslcommerz/ipn`. Repeated notifications change nothing.
 - **Admin views:** `GET /admin/payments` and `GET /admin/refunds` (filters `status`, `orderId`).
 - Sellers only see an online order once it is paid.
 
@@ -203,12 +207,12 @@ Buyers can message a shop, and buyers or sellers can open a support ticket with 
 
 - **Shop chat:** `POST /conversations` with `{ productId }`, `{ orderId }` or `{ shopId }` (and an optional first `message`) starts the chat, or reuses it. There is one chat per buyer, shop and product, plus one general chat per shop. Only the buyer and the shop's seller can see it.
 - **Support:** `POST /support/tickets` with `{ subject, message, orderId? }`. Every admin is notified. The first admin to reply takes the ticket. Admins work from `GET /admin/support?status=&assigned=me|none|any` and use `PATCH /admin/support/:id/assign` and `PATCH /admin/support/:id/status` (`open` / `pending` / `closed`). A closed ticket is read-only until its owner calls `PATCH /support/tickets/:id/reopen`.
-- **Reading:** `GET /conversations` lists your chats with the last message and unread count. `GET /conversations/:id/messages?before=&limit=` pages back through history by cursor. `PATCH /conversations/:id/read` marks the chat read. `POST /conversations/:id/messages` sends without a socket.
+- **Reading:** `GET /conversations` lists your chats with the last message and unread count. `GET /conversations/:id/messages?before=&limit=` pages back through history by cursor (`meta.nextBefore`). `PATCH /conversations/:id/read` marks the chat read. `POST /conversations/:id/messages` sends without a socket.
 - **Rules:** plain text up to 2,000 characters (tags stripped), 20 messages a minute per user, and anyone outside the conversation gets `404`.
 
 ## Product questions and comments
 
-- `GET /products/:id/comments` is public: questions newest first, each with its replies, paginated.
+- `GET /products/:id/comments` is public: questions newest first, each with its replies, paged by cursor (`before`, `limit`).
 - `POST /products/:id/comments` with `{ body, parentId? }` needs a login and a verified email. There is one level of replies. The product's seller is notified of new questions, and the asker is notified of replies. Replies from the seller carry `author.isSeller: true`.
 - `PATCH /comments/:id` lets the author edit within 15 minutes. `DELETE /comments/:id` (author or admin) is a soft delete: a deleted question that has replies stays as "removed" so the thread still makes sense.
 - `PATCH /comments/:id/hide` and `/unhide` can be used by an admin or the product's seller. `POST /comments/:id/report` files a report that admins handle in `GET /admin/reports`.

@@ -18,7 +18,7 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 - **SSLCommerz** sandbox payments (cards, bKash, Nagad) verified server-to-server, with refunds, idempotency keys and a scheduled expiry job
 - **Socket.IO** gateways for live chat (typing, read receipts, presence) and notifications, authenticated with the same JWT
 - **Google Gemini** (Gen AI SDK) with function calling over read-only, user-scoped tools, behind a provider interface
-- **class-validator** DTOs, a consistent response envelope, and **Swagger** at `/api/docs`
+- A versioned REST contract (`/v1`): class-validator request DTOs, response DTOs that whitelist fields, stable error codes with field-level validation errors, shared pagination, request ids, and complete **Swagger** docs at `/api/docs`
 - **BullMQ** on **Redis** for background jobs: emails sent with retries, unpaid orders expired at their deadline; timed clean-up jobs and a graceful shutdown
 - **Nodemailer** (Gmail SMTP) for verification, reset, order and return emails
 - **Docker Compose** for a one-command local stack, and **GitHub Actions** CI (lint, type-check, unit and end-to-end tests against PostgreSQL and Redis, migration drift check, Docker build)
@@ -78,7 +78,7 @@ npm run start:dev        # applies migrations, API on http://localhost:3000
 npm run seed             # optional: demo shops, products with photos, orders, chats…
 ```
 
-- **API docs (Swagger):** http://localhost:3000/api/docs — `POST /auth/login`, then **Authorize** with the `accessToken`.
+- **API docs (Swagger):** http://localhost:3000/api/docs — `POST /v1/auth/login`, then **Authorize** with the `accessToken`. Every route is under `/v1`; see [API contract](backend/README.md#api-contract).
 - **Health check:** http://localhost:3000/health (no token): the database and Redis.
 - **Seeded logins** (password `Password123`, already email-verified): `admin@antiqo.test`, `seller@antiqo.test`, `buyer@antiqo.test`, and more listed in [Seed demo data](backend/README.md#5-seed-demo-data).
 - New accounts must verify their email before checkout or applying for a shop. For local email, run `docker compose up -d mailpit` and point `MAIL_HOST`/`MAIL_PORT` at `localhost:1025`; the inbox is at http://localhost:8025.
