@@ -1,3 +1,7 @@
+// Demo data. The default "demo" profile adds six shops, about fifty products
+// with photos and a realistic history of orders, reviews and chats on top of
+// the three demo logins. SEED_PROFILE=minimal seeds only the three logins,
+// one shop, two products and one delivered order (used by the test scripts).
 import 'reflect-metadata';
 import 'dotenv/config';
 import * as argon2 from 'argon2';
@@ -11,6 +15,7 @@ import { OrderItem } from '../orders/entities/order-item.entity';
 import { Order } from '../orders/entities/order.entity';
 import { Product } from '../products/entities/product.entity';
 import { Shop } from '../shops/entities/shop.entity';
+import { seedDemo } from './demo/seed-demo';
 import { User } from '../users/entities/user.entity';
 import dataSource from './data-source';
 
@@ -29,6 +34,7 @@ async function seed() {
   }
 
   const password = await argon2.hash('Password123');
+  const demo = process.env.SEED_PROFILE !== 'minimal';
   const admin = await users.save(
     users.create({
       name: 'Antiqo Admin',
@@ -125,7 +131,22 @@ async function seed() {
     unitPrice: '4500.00',
   });
 
-  console.log('Seed complete.');
+  const extra = demo
+    ? await seedDemo(dataSource, {
+        passwordHash: password,
+        admin,
+        seller,
+        buyer,
+        category,
+        shop,
+        chair,
+        lamp,
+        address,
+        order,
+      })
+    : [];
+
+  console.log(`Seed complete (${demo ? 'demo' : 'minimal'} profile).`);
   console.log('  admin  -> admin@antiqo.test  / Password123');
   console.log('  seller -> seller@antiqo.test / Password123');
   console.log('  buyer  -> buyer@antiqo.test  / Password123');
@@ -134,6 +155,9 @@ async function seed() {
   );
   console.log(`  delivered order #${order.id} for buyer ${buyer.id}`);
   console.log(`  admin id ${admin.id}`);
+  for (const line of extra) {
+    console.log(line);
+  }
 
   await dataSource.destroy();
 }

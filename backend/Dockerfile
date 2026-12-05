@@ -27,6 +27,8 @@ WORKDIR /app
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
+# Photos used by the demo seed (see seed-assets/CREDITS.md).
+COPY seed-assets ./seed-assets
 RUN mkdir -p uploads/products && chown -R node:node uploads
 USER node
 EXPOSE 3000
