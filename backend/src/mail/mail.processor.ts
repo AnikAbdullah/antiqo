@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job } from 'bullmq';
 import { createTransport, Transporter } from 'nodemailer';
+import { runWithRequestId } from '../common/logging/request-context';
 import { MAIL_QUEUE } from '../queue/queues';
 import { MailJob } from './mail-jobs';
 import { MailTemplates } from './mail-templates';
@@ -44,7 +45,13 @@ export class MailProcessor extends WorkerHost {
     }
   }
 
-  async process(job: Job<MailJob>): Promise<'sent' | 'skipped'> {
+  process(job: Job<MailJob>): Promise<'sent' | 'skipped'> {
+    return job.data.requestId
+      ? runWithRequestId(job.data.requestId, () => this.send(job))
+      : this.send(job);
+  }
+
+  private async send(job: Job<MailJob>): Promise<'sent' | 'skipped'> {
     const { subject, html } = this.templates.render(job.data);
     if (!this.transporter) {
       this.logger.warn(

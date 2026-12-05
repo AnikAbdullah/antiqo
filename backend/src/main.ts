@@ -4,6 +4,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { join } from 'path';
 import { AppModule } from './app.module';
+import { AppLogger } from './common/logging/app-logger';
 import { configureApp } from './configure-app';
 
 // A stop that takes longer than this is cut short. Docker waits 10 s by
@@ -11,7 +12,9 @@ import { configureApp } from './configure-app';
 const SHUTDOWN_TIMEOUT_MS = 15_000;
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: new AppLogger(),
+  });
 
   // On SIGTERM or SIGINT: stop the cron jobs and queue workers (letting the
   // job in hand finish), close sockets and the HTTP server (requests in

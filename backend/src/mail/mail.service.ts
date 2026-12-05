@@ -1,6 +1,7 @@
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { Queue } from 'bullmq';
+import { currentRequestId } from '../common/logging/request-context';
 import { MAIL_QUEUE } from '../queue/queues';
 import { withTimeout } from '../queue/with-timeout';
 import { MailJob } from './mail-jobs';
@@ -40,7 +41,10 @@ export class MailService {
 
   private async enqueue(job: MailJob): Promise<void> {
     try {
-      await withTimeout(this.queue.add(job.kind, job), ENQUEUE_TIMEOUT_MS);
+      await withTimeout(
+        this.queue.add(job.kind, { ...job, requestId: currentRequestId() }),
+        ENQUEUE_TIMEOUT_MS,
+      );
     } catch (error) {
       this.logger.error(
         `Could not queue the ${job.kind} email to ${job.to}: ${(error as Error).message}`,

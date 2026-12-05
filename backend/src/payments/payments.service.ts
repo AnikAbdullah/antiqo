@@ -33,6 +33,7 @@ import { createToken } from '../common/utils/token.util';
 import { MailService } from '../mail/mail.service';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
+import { currentRequestId } from '../common/logging/request-context';
 import { PAYMENTS_QUEUE } from '../queue/queues';
 import { withTimeout } from '../queue/with-timeout';
 import { Shop } from '../shops/entities/shop.entity';
@@ -454,7 +455,7 @@ export class PaymentsService {
       await withTimeout(
         this.queue.add(
           EXPIRE_ORDER_JOB,
-          { orderId: order.id },
+          { orderId: order.id, requestId: currentRequestId() },
           // A second past the deadline; one job per order.
           { delay: delay + 1000, jobId: `${EXPIRE_ORDER_JOB}-${order.id}` },
         ),

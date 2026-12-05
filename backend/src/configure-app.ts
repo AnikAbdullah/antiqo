@@ -4,6 +4,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { accessLog } from './common/middleware/access-log.middleware';
 import { requestId } from './common/middleware/request-id.middleware';
 import { SocketIoAdapter } from './realtime/socket-io.adapter';
 
@@ -22,6 +23,7 @@ export function configureApp(app: NestExpressApplication) {
   const config = app.get(ConfigService);
 
   app.use(requestId);
+  app.use(accessLog);
   app.use(
     helmet({
       contentSecurityPolicy: {

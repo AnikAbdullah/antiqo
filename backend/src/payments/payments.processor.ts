@@ -1,5 +1,6 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
+import { runWithRequestId } from '../common/logging/request-context';
 import { PAYMENTS_QUEUE } from '../queue/queues';
 import {
   EXPIRE_ORDER_JOB,
@@ -13,7 +14,18 @@ export class PaymentsProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<{ orderId: number }>): Promise<ExpiryOutcome> {
+  // The job carries the id of the checkout request that scheduled it.
+  process(
+    job: Job<{ orderId: number; requestId?: string }>,
+  ): Promise<ExpiryOutcome> {
+    return job.data.requestId
+      ? runWithRequestId(job.data.requestId, () => this.expire(job))
+      : this.expire(job);
+  }
+
+  private async expire(
+    job: Job<{ orderId: number; requestId?: string }>,
+  ): Promise<ExpiryOutcome> {
     if (job.name !== EXPIRE_ORDER_JOB) {
       throw new Error(`Unknown job ${job.name}`);
     }
