@@ -8,6 +8,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Query,
   Res,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -17,6 +18,7 @@ import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { AssistantService } from './assistant.service';
 import { AssistantChatDto, ListingDraftDto } from './dto/ai.dto';
 import { ListingHelperService } from './listing-helper.service';
@@ -95,8 +97,8 @@ export class AssistantController {
   }
 
   @Get('assistant/conversations')
-  list(@CurrentUser() current: AuthUser) {
-    return this.assistant.listConversations(current);
+  list(@CurrentUser() current: AuthUser, @Query() query: PaginationQueryDto) {
+    return this.assistant.listConversations(current, query);
   }
 
   @Get('assistant/conversations/:id')

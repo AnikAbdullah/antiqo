@@ -126,11 +126,11 @@ export class OffersService {
     query: OffersQueryDto,
   ): Promise<PaginatedResult<Offer>> {
     await this.expireStale({ buyerId });
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const [items, total] = await this.offers.findAndCount({
       where: { buyerId, ...(query.status ? { status: query.status } : {}) },
       relations: { product: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: order, id: order },
       skip,
       take: limit,
     });
@@ -143,14 +143,14 @@ export class OffersService {
       throw new NotFoundException('You do not have a shop yet.');
     }
     await this.expireStale({ product: { shopId: shop.id } });
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const [rows, total] = await this.offers.findAndCount({
       where: {
         product: { shopId: shop.id },
         ...(query.status ? { status: query.status } : {}),
       },
       relations: { product: true, buyer: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: order, id: order },
       skip,
       take: limit,
     });

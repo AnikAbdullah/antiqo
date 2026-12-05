@@ -25,6 +25,20 @@ function isPaginated(value: unknown): value is PaginatedShape {
   );
 }
 
+interface CursorShape {
+  items: unknown;
+  nextBefore: unknown;
+}
+
+function isCursorPage(value: unknown): value is CursorShape {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'items' in value &&
+    'nextBefore' in value
+  );
+}
+
 @Injectable()
 export class EnvelopeInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -41,6 +55,15 @@ export class EnvelopeInterceptor implements NestInterceptor {
             message: 'OK',
             data: items,
             meta: { total, page, limit },
+          };
+        }
+        if (isCursorPage(payload)) {
+          const { items, nextBefore } = payload;
+          return {
+            success: true,
+            message: 'OK',
+            data: items,
+            meta: { nextBefore },
           };
         }
         return {

@@ -9,6 +9,11 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import {
+  PaginationQueryDto,
+  pageWindow,
+} from '../common/dto/pagination-query.dto';
+import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { plainText } from '../common/utils/plain-text';
 import { AiUsageService } from './ai-usage.service';
@@ -259,12 +264,19 @@ export class AssistantService {
 
   // ---------- history
 
-  listConversations(user: AuthUser) {
-    return this.conversations.find({
+  // Most recently used first.
+  async listConversations(
+    user: AuthUser,
+    query: PaginationQueryDto,
+  ): Promise<PaginatedResult<AssistantConversation>> {
+    const { page, limit, skip, order } = pageWindow(query);
+    const [items, total] = await this.conversations.findAndCount({
       where: { userId: user.userId },
-      order: { updatedAt: 'DESC' },
-      take: 50,
+      order: { updatedAt: order, id: order },
+      skip,
+      take: limit,
     });
+    return { items, total, page, limit };
   }
 
   async getConversation(user: AuthUser, id: number) {

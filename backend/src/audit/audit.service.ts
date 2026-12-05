@@ -52,11 +52,11 @@ export class AuditService {
   }
 
   async list(query: AuditLogsQueryDto): Promise<PaginatedResult<AuditLog>> {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const qb = this.logs
       .createQueryBuilder('log')
-      .orderBy('log.createdAt', 'DESC')
-      .addOrderBy('log.id', 'DESC')
+      .orderBy('log.createdAt', order)
+      .addOrderBy('log.id', order)
       .skip(skip)
       .take(limit);
 

@@ -101,7 +101,7 @@ export class ProductsService {
     if (!shop) {
       throw new NotFoundException('You do not have a shop yet.');
     }
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const [items, total] = await this.products.findAndCount({
       where: {
         shopId: shop.id,
@@ -109,7 +109,7 @@ export class ProductsService {
         ...(query.status ? { status: query.status } : {}),
       },
       relations: { category: true, images: true },
-      order: { createdAt: 'DESC', id: 'DESC', images: { position: 'ASC' } },
+      order: { createdAt: order, id: order, images: { position: 'ASC' } },
       skip,
       take: limit,
     });

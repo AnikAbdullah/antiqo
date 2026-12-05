@@ -7,7 +7,7 @@ import {
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, IsNull, Repository } from 'typeorm';
 import { ProductComment } from '../comments/entities/product-comment.entity';
-import { pageWindow } from '../common/dto/pagination-query.dto';
+import { ListSort, pageWindow } from '../common/dto/pagination-query.dto';
 import { CommentStatus } from '../common/enums/comment-status.enum';
 import { ProductStatus } from '../common/enums/product-status.enum';
 import { ReportOutcome } from '../common/enums/report-outcome.enum';
@@ -93,8 +93,10 @@ export class ReportsService {
     return report;
   }
 
+  // Open reports first, each status oldest first (a review queue) unless
+  // sort=newest.
   async list(query: ReportsQueryDto): Promise<PaginatedResult<Report>> {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query, ListSort.OLDEST);
     const qb = this.reports
       .createQueryBuilder('r')
       .innerJoin('r.reporter', 'reporter')
@@ -113,8 +115,8 @@ export class ReportsService {
       .addSelect(['resolvedBy.id', 'resolvedBy.name'])
       // Open reports first, oldest first: a review queue.
       .orderBy('r.status', 'ASC')
-      .addOrderBy('r.createdAt', 'ASC')
-      .addOrderBy('r.id', 'ASC');
+      .addOrderBy('r.createdAt', order)
+      .addOrderBy('r.id', order);
     if (query.status) {
       qb.andWhere('r.status = :status', { status: query.status });
     }

@@ -16,7 +16,12 @@ import { SupportStatus } from '../common/enums/support-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { AuthUser } from '../common/interfaces/authenticated-request.interface';
-import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
+import {
+  CursorPage,
+  cursorPage,
+  PaginatedResult,
+} from '../common/interfaces/paginated-result.interface';
+import { CursorQueryDto } from '../common/dto/cursor-query.dto';
 import { plainText } from '../common/utils/plain-text';
 import { RateLimiter } from '../common/utils/rate-limiter';
 import { NotificationType } from '../notifications/notification-types';
@@ -29,7 +34,6 @@ import { ChatRealtime } from './chat-realtime';
 import {
   AssignTicketDto,
   ConversationsQueryDto,
-  MessagesQueryDto,
   OpenTicketDto,
   StartConversationDto,
   SupportQueryDto,
@@ -229,7 +233,7 @@ export class ChatService {
     user: AuthUser,
     query: ConversationsQueryDto,
   ): Promise<PaginatedResult<ConversationView>> {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const qb = this.conversations
       .createQueryBuilder('c')
       .leftJoin('c.shop', 'shop');
@@ -252,8 +256,8 @@ export class ChatService {
       qb.andWhere('c.type = :type', { type: query.type });
     }
     const [rows, total] = await qb
-      .orderBy('c.lastMessageAt', 'DESC', 'NULLS LAST')
-      .addOrderBy('c.id', 'DESC')
+      .orderBy('c.lastMessageAt', order, 'NULLS LAST')
+      .addOrderBy('c.id', order)
       .skip(skip)
       .take(limit)
       .getManyAndCount();
@@ -266,9 +270,12 @@ export class ChatService {
     return view;
   }
 
-  // Newest first in pages, returned oldest-to-newest for display.
-  // `nextBefore` is the cursor for the next (older) page, or null.
-  async history(user: AuthUser, id: number, query: MessagesQueryDto) {
+  // Newest first in pages, each page returned oldest-to-newest for display.
+  async history(
+    user: AuthUser,
+    id: number,
+    query: CursorQueryDto,
+  ): Promise<CursorPage<MessageView>> {
     await this.access(user, id);
     const limit = query.limit ?? 30;
     const qb = this.messages
@@ -281,11 +288,10 @@ export class ChatService {
     if (query.before) {
       qb.andWhere('m.id < :before', { before: query.before });
     }
-    const rows = await qb.getMany();
-    const page = rows.slice(0, limit);
+    const { rows, nextBefore } = cursorPage(await qb.getMany(), limit);
     return {
-      messages: page.reverse().map((m) => this.messageView(m)),
-      nextBefore: rows.length > limit ? page[0].id : null,
+      items: rows.reverse().map((m) => this.messageView(m)),
+      nextBefore,
     };
   }
 
@@ -445,7 +451,7 @@ export class ChatService {
     admin: AuthUser,
     query: SupportQueryDto,
   ): Promise<PaginatedResult<ConversationView>> {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const qb = this.conversations
       .createQueryBuilder('c')
       .where('c.type = :support', { support: ConversationType.SUPPORT });
@@ -458,8 +464,8 @@ export class ChatService {
       qb.andWhere('c.assignedAdminId IS NULL');
     }
     const [rows, total] = await qb
-      .orderBy('c.lastMessageAt', 'DESC', 'NULLS LAST')
-      .addOrderBy('c.id', 'DESC')
+      .orderBy('c.lastMessageAt', order, 'NULLS LAST')
+      .addOrderBy('c.id', order)
       .skip(skip)
       .take(limit)
       .getManyAndCount();

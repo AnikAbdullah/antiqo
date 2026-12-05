@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { Brackets, DataSource, In, IsNull, Not, ObjectLiteral } from 'typeorm';
 import { Conversation } from '../chat/entities/conversation.entity';
-import { pageWindow } from '../common/dto/pagination-query.dto';
+import { ListSort, pageWindow } from '../common/dto/pagination-query.dto';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
 import { ConversationType } from '../common/enums/conversation-type.enum';
 import { OrderStatus } from '../common/enums/order-status.enum';
@@ -163,12 +163,12 @@ export class AdminService {
   }
 
   async users(query: AdminUsersQueryDto) {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const qb = this.db
       .getRepository(User)
       .createQueryBuilder('u')
-      .orderBy('u.createdAt', 'DESC')
-      .addOrderBy('u.id', 'DESC');
+      .orderBy('u.createdAt', order)
+      .addOrderBy('u.id', order);
     if (query.q) {
       qb.andWhere(
         new Brackets((w) =>
@@ -214,19 +214,22 @@ export class AdminService {
     return { items, total, page, limit };
   }
 
-  // Pending applications come oldest first, as a review queue.
+  // Pending applications come oldest first, as a review queue, unless
+  // sort says otherwise.
   async shops(query: AdminShopsQueryDto) {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(
+      query,
+      query.status === ApprovalStatus.PENDING
+        ? ListSort.OLDEST
+        : ListSort.NEWEST,
+    );
     const qb = this.db
       .getRepository(Shop)
       .createQueryBuilder('s')
       .innerJoin('s.seller', 'seller')
       .addSelect(['seller.id', 'seller.name', 'seller.email', 'seller.status'])
-      .orderBy(
-        's.createdAt',
-        query.status === ApprovalStatus.PENDING ? 'ASC' : 'DESC',
-      )
-      .addOrderBy('s.id', 'ASC');
+      .orderBy('s.createdAt', order)
+      .addOrderBy('s.id', order);
     if (query.q) {
       qb.andWhere('s.name ILIKE :q', { q: containsPattern(query.q) });
     }
@@ -251,7 +254,7 @@ export class AdminService {
   async orders(
     query: AdminOrdersQueryDto,
   ): Promise<PaginatedResult<Order & { itemCount: number }>> {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const qb = this.db
       .getRepository(Order)
       .createQueryBuilder('o')
@@ -259,8 +262,8 @@ export class AdminService {
       .addSelect(['buyer.id', 'buyer.name', 'buyer.email'])
       .innerJoin('o.shop', 'shop')
       .addSelect(['shop.id', 'shop.name'])
-      .orderBy('o.createdAt', 'DESC')
-      .addOrderBy('o.id', 'DESC');
+      .orderBy('o.createdAt', order)
+      .addOrderBy('o.id', order);
     if (query.status) {
       qb.andWhere('o.status = :status', { status: query.status });
     }
@@ -290,15 +293,15 @@ export class AdminService {
   // Every product, hidden ones included, with how many open reports it has.
   // Deleted products are listed only with ?deleted=true.
   async products(query: AdminProductsQueryDto) {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const qb = this.db
       .getRepository(Product)
       .createQueryBuilder('p')
       .innerJoin('p.shop', 'shop')
       .addSelect(['shop.id', 'shop.name'])
       .innerJoinAndSelect('p.category', 'category')
-      .orderBy('p.createdAt', 'DESC')
-      .addOrderBy('p.id', 'DESC');
+      .orderBy('p.createdAt', order)
+      .addOrderBy('p.id', order);
     if (query.q) {
       qb.andWhere('p.title ILIKE :q', { q: containsPattern(query.q) });
     }

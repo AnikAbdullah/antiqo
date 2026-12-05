@@ -8,6 +8,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
+import {
+  PaginationQueryDto,
+  pageWindow,
+} from '../common/dto/pagination-query.dto';
+import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { PaymentMethod } from '../common/enums/payment-method.enum';
 import { PaymentStatus } from '../common/enums/payment-status.enum';
@@ -49,11 +54,15 @@ export class ReturnsService {
     this.windowDays = Number(config.get<string>('RETURN_WINDOW_DAYS') ?? '7');
   }
 
-  findAll() {
-    return this.returns.find({
+  async findAll(query: PaginationQueryDto): Promise<PaginatedResult<Return>> {
+    const { page, limit, skip, order } = pageWindow(query);
+    const [items, total] = await this.returns.findAndCount({
       relations: { order: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: order, id: order },
+      skip,
+      take: limit,
     });
+    return { items, total, page, limit };
   }
 
   async create(buyerId: number, dto: CreateReturnDto) {

@@ -1,6 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import {
+  PaginationQueryDto,
+  pageWindow,
+} from '../common/dto/pagination-query.dto';
+import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { Address } from './entities/address.entity';
 import { CreateAddressDto } from './dto/create-address.dto';
 import { UpdateAddressDto } from './dto/update-address.dto';
@@ -52,10 +57,18 @@ export class AddressesService {
     return this.addresses.save(address);
   }
 
-  listForUser(userId: number) {
-    return this.addresses.find({
+  // The default address first, then the rest by date.
+  async listForUser(
+    userId: number,
+    query: PaginationQueryDto,
+  ): Promise<PaginatedResult<Address>> {
+    const { page, limit, skip, order } = pageWindow(query);
+    const [items, total] = await this.addresses.findAndCount({
       where: { userId },
-      order: { isDefault: 'DESC', createdAt: 'DESC' },
+      order: { isDefault: 'DESC', createdAt: order, id: order },
+      skip,
+      take: limit,
     });
+    return { items, total, page, limit };
   }
 }

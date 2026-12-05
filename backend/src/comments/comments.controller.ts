@@ -14,7 +14,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { RequireVerifiedEmail } from '../common/decorators/require-verified-email.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { CursorQueryDto } from '../common/dto/cursor-query.dto';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { CommentsService } from './comments.service';
@@ -40,7 +40,7 @@ export class CommentsController {
   @Get('products/:id/comments')
   list(
     @Param('id', ParseIntPipe) productId: number,
-    @Query() query: PaginationQueryDto,
+    @Query() query: CursorQueryDto,
   ) {
     return this.comments.list(productId, query);
   }

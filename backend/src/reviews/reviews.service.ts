@@ -6,9 +6,11 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { pageWindow } from '../common/dto/pagination-query.dto';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { Order } from '../orders/entities/order.entity';
 import { Review } from './entities/review.entity';
+import { ShopReviewsQueryDto } from './dto/shop-reviews-query.dto';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { coded } from '../common/errors/error-codes';
 
@@ -57,13 +59,16 @@ export class ReviewsService {
     return review;
   }
 
-  async listByShop(shopId: number) {
-    const rows = await this.reviews.find({
-      where: { shopId, visible: true },
+  async listByShop(query: ShopReviewsQueryDto) {
+    const { page, limit, skip, order } = pageWindow(query);
+    const [rows, total] = await this.reviews.findAndCount({
+      where: { shopId: query.shopId, visible: true },
       relations: { buyer: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: order, id: order },
+      skip,
+      take: limit,
     });
-    return rows.map(({ buyer, ...review }) => ({
+    const items = rows.map(({ buyer, ...review }) => ({
       id: review.id,
       shopId: review.shopId,
       rating: review.rating,
@@ -71,6 +76,7 @@ export class ReviewsService {
       createdAt: review.createdAt,
       buyer: { id: buyer.id, name: buyer.name },
     }));
+    return { items, total, page, limit };
   }
 
   moderate(id: number) {

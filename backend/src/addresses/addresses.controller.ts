@@ -6,9 +6,11 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { AddressesService } from './addresses.service';
 import { CreateAddressDto } from './dto/create-address.dto';
 import { UpdateAddressDto } from './dto/update-address.dto';
@@ -18,8 +20,8 @@ export class AddressesController {
   constructor(private readonly addressesService: AddressesService) {}
 
   @Get()
-  list(@CurrentUser() current: AuthUser) {
-    return this.addressesService.listForUser(current.userId);
+  list(@CurrentUser() current: AuthUser, @Query() query: PaginationQueryDto) {
+    return this.addressesService.listForUser(current.userId, query);
   }
 
   @Post()

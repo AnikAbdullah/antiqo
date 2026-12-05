@@ -6,11 +6,13 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { ReturnsService } from './returns.service';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { InspectReturnDto } from './dto/inspect-return.dto';
@@ -22,8 +24,8 @@ export class ReturnsController {
 
   @Roles(UserRole.ADMIN)
   @Get()
-  findAll() {
-    return this.returnsService.findAll();
+  findAll(@Query() query: PaginationQueryDto) {
+    return this.returnsService.findAll(query);
   }
 
   @Roles(UserRole.BUYER)

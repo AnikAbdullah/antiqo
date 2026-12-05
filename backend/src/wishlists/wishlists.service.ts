@@ -1,6 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
+import {
+  PaginationQueryDto,
+  pageWindow,
+} from '../common/dto/pagination-query.dto';
+import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { Product } from '../products/entities/product.entity';
 import { Wishlist } from './entities/wishlist.entity';
 
@@ -30,12 +35,19 @@ export class WishlistsService {
     return this.wishlists.save(entry);
   }
 
-  list(userId: number) {
-    return this.wishlists.find({
+  async list(
+    userId: number,
+    query: PaginationQueryDto,
+  ): Promise<PaginatedResult<Wishlist>> {
+    const { page, limit, skip, order } = pageWindow(query);
+    const [items, total] = await this.wishlists.findAndCount({
       where: { userId },
       relations: { product: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: order, productId: order },
+      skip,
+      take: limit,
     });
+    return { items, total, page, limit };
   }
 
   async remove(userId: number, productId: number) {

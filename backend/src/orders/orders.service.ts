@@ -11,7 +11,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { Address } from '../addresses/entities/address.entity';
 import { CartItem } from '../cart/entities/cart-item.entity';
-import { pageWindow } from '../common/dto/pagination-query.dto';
+import {
+  PaginationQueryDto,
+  pageWindow,
+} from '../common/dto/pagination-query.dto';
 import { OfferStatus } from '../common/enums/offer-status.enum';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { PaymentMethod } from '../common/enums/payment-method.enum';
@@ -240,12 +243,19 @@ export class OrdersService {
     return this.payments.startPayment(buyerId, id);
   }
 
-  listForBuyer(buyerId: number) {
-    return this.orders.find({
+  async listForBuyer(
+    buyerId: number,
+    query: PaginationQueryDto,
+  ): Promise<PaginatedResult<Order>> {
+    const { page, limit, skip, order } = pageWindow(query);
+    const [items, total] = await this.orders.findAndCount({
       where: { buyerId },
       relations: { shop: true },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: order, id: order },
+      skip,
+      take: limit,
     });
+    return { items, total, page, limit };
   }
 
   async getForBuyer(buyerId: number, id: number) {
@@ -268,14 +278,14 @@ export class OrdersService {
     query: SellerOrdersQueryDto,
   ): Promise<PaginatedResult<Order>> {
     const shop = await this.ownShop(sellerId);
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     // Orders still waiting for online payment are not the seller's business yet.
     const statuses = (
       query.status ? [query.status] : Object.values(OrderStatus)
     ).filter((status) => status !== OrderStatus.AWAITING_PAYMENT);
     const [items, total] = await this.orders.findAndCount({
       where: { shopId: shop.id, status: In(statuses) },
-      order: { createdAt: 'DESC' },
+      order: { createdAt: order, id: order },
       skip,
       take: limit,
     });

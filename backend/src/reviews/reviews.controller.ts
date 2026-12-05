@@ -15,6 +15,7 @@ import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { ReviewsService } from './reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
+import { ShopReviewsQueryDto } from './dto/shop-reviews-query.dto';
 
 @Controller('reviews')
 export class ReviewsController {
@@ -28,8 +29,8 @@ export class ReviewsController {
 
   @Public()
   @Get()
-  listByShop(@Query('shopId', ParseIntPipe) shopId: number) {
-    return this.reviewsService.listByShop(shopId);
+  listByShop(@Query() query: ShopReviewsQueryDto) {
+    return this.reviewsService.listByShop(query);
   }
 
   @Roles(UserRole.ADMIN)

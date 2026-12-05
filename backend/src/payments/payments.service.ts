@@ -822,13 +822,13 @@ export class PaymentsService {
   }
 
   async list(query: PaymentsQueryDto): Promise<PaginatedResult<Payment>> {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const [items, total] = await this.payments.findAndCount({
       where: {
         ...(query.status ? { status: query.status } : {}),
         ...(query.orderId ? { orderId: query.orderId } : {}),
       },
-      order: { id: 'DESC' },
+      order: { id: order },
       skip,
       take: limit,
     });
@@ -836,13 +836,13 @@ export class PaymentsService {
   }
 
   async listRefunds(query: RefundsQueryDto): Promise<PaginatedResult<Refund>> {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const [items, total] = await this.refunds.findAndCount({
       where: {
         ...(query.status ? { status: query.status } : {}),
         ...(query.orderId ? { orderId: query.orderId } : {}),
       },
-      order: { id: 'DESC' },
+      order: { id: order },
       skip,
       take: limit,
     });

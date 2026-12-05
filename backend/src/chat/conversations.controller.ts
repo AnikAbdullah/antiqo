@@ -14,10 +14,10 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
+import { CursorQueryDto } from '../common/dto/cursor-query.dto';
 import { ChatService } from './chat.service';
 import {
   ConversationsQueryDto,
-  MessagesQueryDto,
   OpenTicketDto,
   SendMessageDto,
   StartConversationDto,
@@ -68,7 +68,7 @@ export class ConversationsController {
   messages(
     @CurrentUser() current: AuthUser,
     @Param('id', ParseIntPipe) id: number,
-    @Query() query: MessagesQueryDto,
+    @Query() query: CursorQueryDto,
   ) {
     return this.chat.history(current, id, query);
   }

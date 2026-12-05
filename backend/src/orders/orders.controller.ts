@@ -8,6 +8,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequireVerifiedEmail } from '../common/decorators/require-verified-email.decorator';
@@ -15,6 +16,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { Idempotent } from '../idempotency/idempotent.decorator';
+import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { CheckoutDto } from './dto/checkout.dto';
 import { OrdersService } from './orders.service';
 
@@ -33,8 +35,8 @@ export class OrdersController {
 
   @Roles(UserRole.BUYER)
   @Get()
-  list(@CurrentUser() current: AuthUser) {
-    return this.ordersService.listForBuyer(current.userId);
+  list(@CurrentUser() current: AuthUser, @Query() query: PaginationQueryDto) {
+    return this.ordersService.listForBuyer(current.userId, query);
   }
 
   @Roles(UserRole.BUYER)

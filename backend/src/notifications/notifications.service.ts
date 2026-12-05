@@ -110,13 +110,13 @@ export class NotificationsService {
     userId: number,
     query: NotificationsQueryDto,
   ): Promise<PaginatedResult<Notification>> {
-    const { page, limit, skip } = pageWindow(query);
+    const { page, limit, skip, order } = pageWindow(query);
     const [items, total] = await this.notifications.findAndCount({
       where: {
         userId,
         ...(query.unread === true ? { readAt: IsNull() } : {}),
       },
-      order: { createdAt: 'DESC', id: 'DESC' },
+      order: { createdAt: order, id: order },
       skip,
       take: limit,
     });

@@ -1,4 +1,4 @@
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
@@ -9,7 +9,6 @@ import {
   MaxLength,
   Min,
   MinLength,
-  Max,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { ConversationType } from '../../common/enums/conversation-type.enum';
@@ -69,22 +68,6 @@ export class SendMessageDto {
   @MinLength(1)
   @MaxLength(MAX_MESSAGE_LENGTH)
   body: string;
-}
-
-export class MessagesQueryDto {
-  // Cursor: return messages older than this message id.
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  before?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit?: number;
 }
 
 export class ConversationsQueryDto extends PaginationQueryDto {

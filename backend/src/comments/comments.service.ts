@@ -7,16 +7,16 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
-import {
-  PaginationQueryDto,
-  pageWindow,
-} from '../common/dto/pagination-query.dto';
+import { CursorQueryDto } from '../common/dto/cursor-query.dto';
 import { CommentStatus } from '../common/enums/comment-status.enum';
 import { ProductStatus } from '../common/enums/product-status.enum';
 import { ReportStatus } from '../common/enums/report-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
 import { AuthUser } from '../common/interfaces/authenticated-request.interface';
-import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
+import {
+  CursorPage,
+  cursorPage,
+} from '../common/interfaces/paginated-result.interface';
 import { plainText } from '../common/utils/plain-text';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -54,12 +54,12 @@ export class CommentsService {
   // question still shows (as removed) while it has visible replies.
   async list(
     productId: number,
-    query: PaginationQueryDto,
-  ): Promise<PaginatedResult<CommentView>> {
+    query: CursorQueryDto,
+  ): Promise<CursorPage<CommentView>> {
     const product = await this.productOrFail(productId);
-    const { page, limit, skip } = pageWindow(query);
+    const limit = query.limit ?? 20;
 
-    const [roots, total] = await this.comments
+    const qb = this.comments
       .createQueryBuilder('c')
       .leftJoinAndSelect('c.author', 'author')
       .where('c.productId = :productId', { productId })
@@ -70,11 +70,12 @@ export class CommentsService {
           WHERE r."parentId" = c.id AND r.status = :visible AND r."deletedAt" IS NULL))`,
         { visible: CommentStatus.VISIBLE },
       )
-      .orderBy('c.createdAt', 'DESC')
-      .addOrderBy('c.id', 'DESC')
-      .skip(skip)
-      .take(limit)
-      .getManyAndCount();
+      .orderBy('c.id', 'DESC')
+      .take(limit + 1);
+    if (query.before) {
+      qb.andWhere('c.id < :before', { before: query.before });
+    }
+    const { rows: roots, nextBefore } = cursorPage(await qb.getMany(), limit);
 
     const replies = roots.length
       ? await this.comments.find({
@@ -95,7 +96,7 @@ export class CommentsService {
         .filter((r) => r.parentId === root.id)
         .map((r) => this.view(r, sellerId)),
     }));
-    return { items, total, page, limit };
+    return { items, nextBefore };
   }
 
   async create(user: AuthUser, productId: number, dto: CreateCommentDto) {
