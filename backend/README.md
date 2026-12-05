@@ -11,15 +11,17 @@ Course: CSC4161 — Advanced Programming in Web Technology · Group 8, Section D
 - **Argon2id** password hashing, short-lived **JWT** access tokens plus rotating refresh tokens (`@nestjs/jwt` + Passport)
 - **helmet**, a CORS allow-list, body size limits and **@nestjs/throttler** rate limiting
 - **sharp** for re-encoding uploaded images
-- **SSLCommerz** (sandbox) for online payment, **@nestjs/schedule** for the unpaid-order expiry job
+- **SSLCommerz** (sandbox) for online payment
+- **BullMQ** on **Redis** for background jobs (emails, payment expiry) and **@nestjs/schedule** for timed clean-up jobs
 - **class-validator** DTOs behind a global `ValidationPipe`, and a validated environment schema
 - **Swagger** at `/api/docs` with bearer auth
-- **Nodemailer** for transactional email (Gmail SMTP, or Mailpit locally)
+- **Nodemailer** for transactional email (Gmail SMTP, or Mailpit locally), sent from the job queue
 
 ## Prerequisites
 
 - Node.js 24 and npm
 - PostgreSQL 18 running locally on port 5432
+- Redis 7.2 or newer on port 6379 (`brew install redis` and `brew services start redis` on macOS, or `docker compose up -d redis` from the repository root, which listens on port 6380)
 
 ## 1. Install
 
@@ -49,6 +51,7 @@ cp .env.example .env
 | `NODE_ENV` | `development` or `production` |
 | `PORT` | HTTP port (default 3000) |
 | `DATABASE_URL` | `postgres://user:pass@localhost:5432/antiqo` |
+| `REDIS_URL` | Redis for the job queue (default `redis://localhost:6379`; `redis://localhost:6380` for the Docker one) |
 | `APP_URL` | public URL used in email links (default `http://localhost:3000`) |
 | `CORS_ORIGINS` | comma-separated browser origins allowed to call the API (default `http://localhost:3000,http://localhost:5173`) |
 | `JWT_SECRET` | secret used to sign access tokens; 16+ characters, 32+ in production |
@@ -157,7 +160,7 @@ Every response uses a consistent envelope:
 
 Paginated lists put the rows in `data` and `{ total, page, limit }` in `meta`. Errors return `{ "success": false, "statusCode": ..., "message": ... }`. Every response carries an `X-Request-Id` header that also appears in the audit log.
 
-A public **`GET /health`** endpoint returns `{ status, uptime, timestamp }` for uptime checks and needs no token.
+A public **`GET /health`** endpoint returns `{ status, database, queue, uptime, timestamp }` and needs no token. `status` is `ok`, or `degraded` when Redis is unreachable (the API still answers, but emails and payment expiry wait); without the database it answers `503`.
 
 ## Roles
 
@@ -186,7 +189,7 @@ Cash on delivery stays the default. Online payment goes through the free **SSLCo
 2. Open that URL in a browser and pay with a sandbox method (test card `4111 1111 1111 1111`, any future expiry, CVV `111`, or bKash/Nagad from the Mobile Banking tab, then **Success** on the test OTP page).
 3. SSLCommerz sends the browser back to `POST /payments/sslcommerz/success`. The API never trusts that redirect: it calls the SSLCommerz **validation API** server-to-server and checks the transaction id, amount and currency before marking the order paid. Then the order becomes `pending` (waiting for the seller) with `paymentStatus: paid`, and the platform commission and seller earnings are recorded.
 
-- **Didn't finish paying?** `POST /orders/:id/pay` opens a new checkout page for an unpaid order. Unpaid orders are cancelled after 30 minutes by a scheduled job and their stock released; before giving up it asks the gateway once more, in case the buyer paid but never came back.
+- **Didn't finish paying?** `POST /orders/:id/pay` opens a new checkout page for an unpaid order. Unpaid orders are cancelled after 30 minutes by a delayed job that runs at the deadline, and their stock released; before giving up it asks the gateway once more, in case the buyer paid but never came back.
 - **Paid too late?** If money arrives for an order that already expired or was cancelled, it is refunded automatically.
 - **Refunds:** cancelling or rejecting a paid order refunds it in full through the gateway; refunding an inspected return on an online order calls the SSLCommerz refund API; COD refunds are recorded as manual. Every refund is a row in `refunds`. A refund the gateway refuses is kept as `failed` and an admin can retry it with `POST /admin/refunds/:id/retry`.
 - **No double orders:** `POST /orders/checkout` and `POST /orders/:id/pay` accept an `Idempotency-Key` header (any unique string). Repeating a request with the same key returns the first answer (marked `Idempotent-Replayed: true`) instead of creating a second order; reusing a key for a different request is refused with `422`.
@@ -252,6 +255,26 @@ Nothing that order history points at is ever removed. Users, shops and products 
 - **Close a shop:** `DELETE /shops/me` (the seller). Refused (`409`) while the shop has orders in progress or open returns. Otherwise every product is deleted as above and the shop disappears from the catalogue; nobody can start a chat with it or message it, but old messages and orders stay. `POST /shops/apply` reopens it for review.
 - **Delete an account:** `DELETE /users/me` with `{ password }`. Refused (`409`) while the person has orders in progress or open returns, as a buyer or in their shop. Otherwise, in one transaction: their shop closes, their addresses, cart, wishlist, notifications, assistant chats and tokens are deleted, open offers expire, the name becomes "Deleted user" and the email is replaced, and every session ends. Orders, reviews, comments and messages stay. The email can be used to register again. Admin accounts cannot be deleted this way.
 
+## Background jobs
+
+Slow or timed work runs outside the request, on **BullMQ** queues in Redis (`src/queue/`):
+
+- **Emails** (`mail` queue). A request only stores the job; a worker renders and sends it, five at a time. If the mail server is down, the job is retried 5 times over about 5 minutes and each failure is logged. A sent email is removed from Redis at once, since it may carry a reset token; one that keeps failing is kept for a day. If Redis itself is down the request still succeeds and the lost email is logged.
+- **Unpaid-order expiry** (`payments` queue). Each online order gets a delayed job for its payment deadline. If the gateway cannot be asked whether the order was paid, the job tries again every 5 minutes, and after an hour the order is expired anyway.
+
+Timed jobs (`@nestjs/schedule`):
+
+| Job | When | What |
+|---|---|---|
+| `expire-unpaid-orders` | every 5 minutes | a safety net for unpaid orders whose delayed job was lost (Redis emptied, or orders made before the queue existed) |
+| `expire-offers` | every 10 minutes | accepted offers not ordered within 48 hours expire and the buyer is told (lists of offers also expire them as they load) |
+| `purge-expired-tokens` | 3 am daily | deletes password reset, email verification and refresh tokens more than a day past expiry |
+| `purge-idempotency-keys` | hourly | deletes stored `Idempotency-Key` answers older than a day |
+
+A slow run never overlaps the next one. Notifications are not queued: they are one database row and a socket push, so they stay in the request.
+
+**Stopping cleanly.** On `SIGTERM` or `SIGINT` the API stops the timed jobs and the queue workers and waits for the ones running to finish. It closes the sockets and the HTTP server, answering requests already in flight, then closes Redis and the database. If that takes more than 15 seconds it exits anyway (exit code 1). That limit is what ends the process when Redis is unreachable at the time, because BullMQ cannot close its workers without Redis; no job is lost, since none can run while Redis is down. A job that never started stays in Redis and runs after the next start.
+
 ## Key flows
 
 - **Email verification:** `POST /users/me/email/verify-request` emails a link → `POST /users/email/verify` with the token from it.
@@ -285,14 +308,14 @@ Nothing that order history points at is ever removed. Users, shops and products 
 | `npm run lint:check` | lint without changing files; fails on any error or warning (used by CI) |
 | `npm run typecheck` | TypeScript type-check without building |
 | `npm test` | unit tests |
-| `npm run test:e2e` | end-to-end tests; needs `DATABASE_URL` pointing at a disposable database |
+| `npm run test:e2e` | end-to-end tests; needs `DATABASE_URL` pointing at a disposable database, and Redis |
 
 Jest runs with Node's `--experimental-vm-modules` flag because several `@nestjs/*` packages ship as ES modules only; the scripts already pass it.
 
 ## Docker and CI
 
-- `Dockerfile` builds a production image in stages: compile TypeScript, install production dependencies only, run as the unprivileged `node` user, with a `/health` check. Run the whole stack with `docker compose up --build` from the repository root (see the root README).
-- `.github/workflows/ci.yml` runs on every push to `main` or `v2` and on pull requests: lint, type-check, unit tests, apply migrations to a real PostgreSQL, check the entities match the migrations, end-to-end tests, build, and a Docker image build.
+- `Dockerfile` builds a production image in stages: compile TypeScript, install production dependencies only, run as the unprivileged `node` user, with a `/health` check. `node` is the main process, so it receives `SIGTERM` and shuts down cleanly. Run the whole stack with `docker compose up --build` from the repository root (see the root README).
+- `.github/workflows/ci.yml` runs on every push to `main` or `v2` and on pull requests: lint, type-check, unit tests, apply migrations to a real PostgreSQL (with Redis alongside), check the entities match the migrations, end-to-end tests, build, and a Docker image build.
 
 ## Project layout
 
@@ -306,6 +329,7 @@ src/
   ai/                            Gemini assistant and listing helper
   wishlists/ reviews/ reports/ returns/   trust & post-sale
   mail/ settings/ audit/         admin & infrastructure
+  queue/ scheduling/             job queues (BullMQ), timed jobs and their clean stop
   common/                        enums, guards, decorators, interceptors, filters, middleware
   database/                      data source, migrations, seed (demo/ holds the demo catalogue), create-admin
 seed-assets/                     photos used by the demo seed, with CREDITS.md

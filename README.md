@@ -19,14 +19,15 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 - **Socket.IO** gateways for live chat (typing, read receipts, presence) and notifications, authenticated with the same JWT
 - **Google Gemini** (Gen AI SDK) with function calling over read-only, user-scoped tools, behind a provider interface
 - **class-validator** DTOs, a consistent response envelope, and **Swagger** at `/api/docs`
+- **BullMQ** on **Redis** for background jobs: emails sent with retries, unpaid orders expired at their deadline; timed clean-up jobs and a graceful shutdown
 - **Nodemailer** (Gmail SMTP) for verification, reset, order and return emails
-- **Docker Compose** for a one-command local stack, and **GitHub Actions** CI (lint, type-check, unit and end-to-end tests against PostgreSQL, migration drift check, Docker build)
+- **Docker Compose** for a one-command local stack, and **GitHub Actions** CI (lint, type-check, unit and end-to-end tests against PostgreSQL and Redis, migration drift check, Docker build)
 
 ## Structure
 
 - `backend/` — the NestJS API. Full setup, scripts and endpoint guide in **[backend/README.md](backend/README.md)**.
 - `frontend/` — planned (not started yet).
-- `docker-compose.yml` — runs the API, PostgreSQL and a local email inbox together.
+- `docker-compose.yml` — runs the API, PostgreSQL, Redis and a local email inbox together.
 - `.github/workflows/ci.yml` — the CI pipeline.
 
 ## Features
@@ -54,7 +55,7 @@ Needs only Docker. From the repository root:
 docker compose up --build
 ```
 
-This builds the API, starts PostgreSQL and a local email inbox, applies the database migrations and loads the demo data: six shops, about fifty vintage products with photos, and a history of orders in every status, reviews, comment threads, chats, support tickets, offers, a return and reports to explore.
+This builds the API, starts PostgreSQL, Redis and a local email inbox, applies the database migrations and loads the demo data: six shops, about fifty vintage products with photos, and a history of orders in every status, reviews, comment threads, chats, support tickets, offers, a return and reports to explore.
 
 | What | Where |
 |---|---|
@@ -67,7 +68,7 @@ Stop with `Ctrl+C` or `docker compose down`. Add `-v` (`docker compose down -v`)
 
 ## Quick start (without Docker)
 
-Needs Node.js 24 and a local PostgreSQL.
+Needs Node.js 24, a local PostgreSQL and Redis (`brew install redis`, then `brew services start redis`).
 
 ```bash
 cd backend
@@ -78,7 +79,7 @@ npm run seed             # optional: demo shops, products with photos, orders, c
 ```
 
 - **API docs (Swagger):** http://localhost:3000/api/docs — `POST /auth/login`, then **Authorize** with the `accessToken`.
-- **Health check:** http://localhost:3000/health (no token).
+- **Health check:** http://localhost:3000/health (no token): the database and Redis.
 - **Seeded logins** (password `Password123`, already email-verified): `admin@antiqo.test`, `seller@antiqo.test`, `buyer@antiqo.test`, and more listed in [Seed demo data](backend/README.md#5-seed-demo-data).
 - New accounts must verify their email before checkout or applying for a shop. For local email, run `docker compose up -d mailpit` and point `MAIL_HOST`/`MAIL_PORT` at `localhost:1025`; the inbox is at http://localhost:8025.
 
