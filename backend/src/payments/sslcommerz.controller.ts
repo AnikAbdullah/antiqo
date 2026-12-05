@@ -12,6 +12,8 @@ import type { Response } from 'express';
 import { Public } from '../common/decorators/public.decorator';
 import { paymentResultPage } from './payment-result-page';
 import { CallbackResult, PaymentsService } from './payments.service';
+import { ApiData } from '../common/serialization/api-response.decorators';
+import { IpnReceivedResponse } from './dto/payment-responses.dto';
 
 // Where SSLCommerz sends the buyer's browser (success / fail / cancel) and
 // its own server (ipn). None of these are called by our clients directly.
@@ -43,6 +45,7 @@ export class SslcommerzController {
     this.reply(res, await this.payments.handleFailure(body, 'cancelled'));
   }
 
+  @ApiData(IpnReceivedResponse)
   @HttpCode(HttpStatus.OK)
   @Post('ipn')
   ipn(@Body() body: Record<string, unknown>) {

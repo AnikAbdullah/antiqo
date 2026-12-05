@@ -17,24 +17,35 @@ import { ReturnsService } from './returns.service';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { InspectReturnDto } from './dto/inspect-return.dto';
 import { RecordRefundDto } from './dto/record-refund.dto';
+import {
+  ApiData,
+  ApiPage,
+} from '../common/serialization/api-response.decorators';
+import {
+  AdminReturnResponse,
+  ReturnResponse,
+} from './dto/return-responses.dto';
 
 @Controller('returns')
 export class ReturnsController {
   constructor(private readonly returnsService: ReturnsService) {}
 
   @Roles(UserRole.ADMIN)
+  @ApiPage(AdminReturnResponse)
   @Get()
   findAll(@Query() query: PaginationQueryDto) {
     return this.returnsService.findAll(query);
   }
 
   @Roles(UserRole.BUYER)
+  @ApiData(ReturnResponse)
   @Post()
   create(@CurrentUser() current: AuthUser, @Body() dto: CreateReturnDto) {
     return this.returnsService.create(current.userId, dto);
   }
 
   @Roles(UserRole.ADMIN)
+  @ApiData(ReturnResponse)
   @Patch(':id/inspect')
   inspect(
     @Param('id', ParseIntPipe) id: number,
@@ -44,6 +55,7 @@ export class ReturnsController {
   }
 
   @Roles(UserRole.ADMIN)
+  @ApiData(ReturnResponse)
   @Patch(':id/refund')
   refund(@Param('id', ParseIntPipe) id: number, @Body() dto: RecordRefundDto) {
     return this.returnsService.recordRefund(id, dto);

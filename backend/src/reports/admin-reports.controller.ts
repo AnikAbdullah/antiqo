@@ -14,17 +14,27 @@ import type { AuthUser } from '../common/interfaces/authenticated-request.interf
 import { ReportsQueryDto } from './dto/reports-query.dto';
 import { ResolveReportDto } from './dto/resolve-report.dto';
 import { ReportsService } from './reports.service';
+import {
+  ApiData,
+  ApiPage,
+} from '../common/serialization/api-response.decorators';
+import {
+  AdminReportResponse,
+  ReportResolvedResponse,
+} from './dto/report-responses.dto';
 
 @Roles(UserRole.ADMIN)
 @Controller('admin/reports')
 export class AdminReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
+  @ApiPage(AdminReportResponse)
   @Get()
   list(@Query() query: ReportsQueryDto) {
     return this.reportsService.list(query);
   }
 
+  @ApiData(ReportResolvedResponse)
   @Patch(':id/resolve')
   resolve(
     @CurrentUser() current: AuthUser,

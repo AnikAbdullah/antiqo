@@ -23,6 +23,17 @@ import {
   ReportCommentDto,
   UpdateCommentDto,
 } from './dto/comment.dto';
+import {
+  ApiCursor,
+  ApiData,
+} from '../common/serialization/api-response.decorators';
+import {
+  CommentResponse,
+  CommentStatusResponse,
+  QuestionResponse,
+} from './dto/comment-responses.dto';
+import { DeletedResponse } from '../common/dto/common-responses.dto';
+import { ReportResponse } from '../reports/dto/report-responses.dto';
 
 const PostThrottle = () =>
   Throttle({
@@ -37,6 +48,7 @@ export class CommentsController {
   constructor(private readonly comments: CommentsService) {}
 
   @Public()
+  @ApiCursor(QuestionResponse)
   @Get('products/:id/comments')
   list(
     @Param('id', ParseIntPipe) productId: number,
@@ -47,6 +59,7 @@ export class CommentsController {
 
   @PostThrottle()
   @RequireVerifiedEmail()
+  @ApiData(CommentResponse)
   @Post('products/:id/comments')
   create(
     @CurrentUser() current: AuthUser,
@@ -56,6 +69,7 @@ export class CommentsController {
     return this.comments.create(current, productId, dto);
   }
 
+  @ApiData(CommentResponse)
   @Patch('comments/:id')
   update(
     @CurrentUser() current: AuthUser,
@@ -65,6 +79,7 @@ export class CommentsController {
     return this.comments.update(current, id, dto.body);
   }
 
+  @ApiData(DeletedResponse)
   @Delete('comments/:id')
   remove(
     @CurrentUser() current: AuthUser,
@@ -74,6 +89,7 @@ export class CommentsController {
   }
 
   @Roles(UserRole.ADMIN, UserRole.SELLER)
+  @ApiData(CommentStatusResponse)
   @Patch('comments/:id/hide')
   hide(
     @CurrentUser() current: AuthUser,
@@ -83,6 +99,7 @@ export class CommentsController {
   }
 
   @Roles(UserRole.ADMIN, UserRole.SELLER)
+  @ApiData(CommentStatusResponse)
   @Patch('comments/:id/unhide')
   unhide(
     @CurrentUser() current: AuthUser,
@@ -92,6 +109,7 @@ export class CommentsController {
   }
 
   @PostThrottle()
+  @ApiData(ReportResponse)
   @Post('comments/:id/report')
   report(
     @CurrentUser() current: AuthUser,

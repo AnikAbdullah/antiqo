@@ -22,6 +22,18 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { AssistantService } from './assistant.service';
 import { AssistantChatDto, ListingDraftDto } from './dto/ai.dto';
 import { ListingHelperService } from './listing-helper.service';
+import {
+  ApiData,
+  ApiPage,
+} from '../common/serialization/api-response.decorators';
+import {
+  AssistantConversationDetailResponse,
+  AssistantConversationResponse,
+  AssistantReplyResponse,
+  AssistantStatusResponse,
+  ListingDraftResponse,
+} from './dto/ai-responses.dto';
+import { DeletedResponse } from '../common/dto/common-responses.dto';
 
 const AiThrottle = () =>
   Throttle({
@@ -40,12 +52,14 @@ export class AssistantController {
 
   // Lets a client hide the assistant when the server has no API key.
   @Public()
+  @ApiData(AssistantStatusResponse)
   @Get('assistant/status')
   status() {
     return this.assistant.status();
   }
 
   @AiThrottle()
+  @ApiData(AssistantReplyResponse)
   @HttpCode(HttpStatus.OK)
   @Post('assistant/chat')
   async chat(@CurrentUser() current: AuthUser, @Body() dto: AssistantChatDto) {
@@ -96,11 +110,13 @@ export class AssistantController {
     res.end();
   }
 
+  @ApiPage(AssistantConversationResponse)
   @Get('assistant/conversations')
   list(@CurrentUser() current: AuthUser, @Query() query: PaginationQueryDto) {
     return this.assistant.listConversations(current, query);
   }
 
+  @ApiData(AssistantConversationDetailResponse)
   @Get('assistant/conversations/:id')
   getOne(
     @CurrentUser() current: AuthUser,
@@ -109,6 +125,7 @@ export class AssistantController {
     return this.assistant.getConversation(current, id);
   }
 
+  @ApiData(DeletedResponse)
   @Delete('assistant/conversations/:id')
   remove(
     @CurrentUser() current: AuthUser,
@@ -119,6 +136,7 @@ export class AssistantController {
 
   @AiThrottle()
   @Roles(UserRole.SELLER)
+  @ApiData(ListingDraftResponse)
   @HttpCode(HttpStatus.OK)
   @Post('seller/products/ai-draft')
   draft(@CurrentUser() current: AuthUser, @Body() dto: ListingDraftDto) {

@@ -15,24 +15,34 @@ import type { AuthUser } from '../common/interfaces/authenticated-request.interf
 import { CartService } from './cart.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 import { UpdateCartItemDto } from './dto/update-cart-item.dto';
+import { ApiData } from '../common/serialization/api-response.decorators';
+import {
+  CartItemDetailResponse,
+  CartItemResponse,
+  CartResponse,
+} from './dto/cart-responses.dto';
+import { RemovedResponse } from '../common/dto/common-responses.dto';
 
 @Controller('cart')
 export class CartController {
   constructor(private readonly cartService: CartService) {}
 
   @Roles(UserRole.BUYER)
+  @ApiData(CartItemResponse)
   @Post()
   add(@CurrentUser() current: AuthUser, @Body() dto: AddCartItemDto) {
     return this.cartService.add(current.userId, dto);
   }
 
   @Roles(UserRole.BUYER)
+  @ApiData(CartResponse)
   @Get()
   view(@CurrentUser() current: AuthUser) {
     return this.cartService.viewCart(current.userId);
   }
 
   @Roles(UserRole.BUYER)
+  @ApiData(CartItemDetailResponse)
   @Patch(':productId')
   changeQuantity(
     @CurrentUser() current: AuthUser,
@@ -47,6 +57,7 @@ export class CartController {
   }
 
   @Roles(UserRole.BUYER)
+  @ApiData(RemovedResponse)
   @Delete(':productId')
   remove(
     @CurrentUser() current: AuthUser,

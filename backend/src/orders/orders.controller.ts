@@ -19,6 +19,19 @@ import { Idempotent } from '../idempotency/idempotent.decorator';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { CheckoutDto } from './dto/checkout.dto';
 import { OrdersService } from './orders.service';
+import {
+  ApiData,
+  ApiPage,
+} from '../common/serialization/api-response.decorators';
+import {
+  CancelledOrderResponse,
+  OrderDetailResponse,
+  OrderListItemResponse,
+  PlacedOrderResponse,
+  RejectedOrderResponse,
+  SellerOrderResponse,
+} from './dto/order-responses.dto';
+import { PaymentSessionResponse } from '../payments/dto/payment-responses.dto';
 
 @Controller('orders')
 export class OrdersController {
@@ -28,18 +41,21 @@ export class OrdersController {
   @HttpCode(HttpStatus.CREATED)
   @RequireVerifiedEmail()
   @Idempotent()
+  @ApiData(PlacedOrderResponse)
   @Post('checkout')
   checkout(@CurrentUser() current: AuthUser, @Body() dto: CheckoutDto) {
     return this.ordersService.checkout(current.userId, dto);
   }
 
   @Roles(UserRole.BUYER)
+  @ApiPage(OrderListItemResponse)
   @Get()
   list(@CurrentUser() current: AuthUser, @Query() query: PaginationQueryDto) {
     return this.ordersService.listForBuyer(current.userId, query);
   }
 
   @Roles(UserRole.BUYER)
+  @ApiData(OrderDetailResponse)
   @Get(':id')
   getOne(
     @CurrentUser() current: AuthUser,
@@ -51,12 +67,14 @@ export class OrdersController {
   @Roles(UserRole.BUYER)
   @HttpCode(HttpStatus.CREATED)
   @Idempotent()
+  @ApiData(PaymentSessionResponse)
   @Post(':id/pay')
   pay(@CurrentUser() current: AuthUser, @Param('id', ParseIntPipe) id: number) {
     return this.ordersService.pay(current.userId, id);
   }
 
   @Roles(UserRole.BUYER)
+  @ApiData(CancelledOrderResponse)
   @Patch(':id/cancel')
   cancel(
     @CurrentUser() current: AuthUser,
@@ -66,6 +84,7 @@ export class OrdersController {
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData(SellerOrderResponse)
   @Patch(':id/confirm')
   confirm(
     @CurrentUser() current: AuthUser,
@@ -75,6 +94,7 @@ export class OrdersController {
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData(RejectedOrderResponse)
   @Patch(':id/reject')
   reject(
     @CurrentUser() current: AuthUser,
@@ -84,6 +104,7 @@ export class OrdersController {
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData(SellerOrderResponse)
   @Patch(':id/ship')
   ship(
     @CurrentUser() current: AuthUser,
@@ -93,6 +114,7 @@ export class OrdersController {
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData(SellerOrderResponse)
   @Patch(':id/deliver')
   deliver(
     @CurrentUser() current: AuthUser,
@@ -102,6 +124,7 @@ export class OrdersController {
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData(SellerOrderResponse)
   @Patch(':id/record-cod')
   recordCod(
     @CurrentUser() current: AuthUser,

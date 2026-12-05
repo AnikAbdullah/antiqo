@@ -14,21 +14,29 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { AddressesService } from './addresses.service';
 import { CreateAddressDto } from './dto/create-address.dto';
 import { UpdateAddressDto } from './dto/update-address.dto';
+import {
+  ApiData,
+  ApiPage,
+} from '../common/serialization/api-response.decorators';
+import { AddressResponse } from './dto/address-response.dto';
 
 @Controller('addresses')
 export class AddressesController {
   constructor(private readonly addressesService: AddressesService) {}
 
+  @ApiPage(AddressResponse)
   @Get()
   list(@CurrentUser() current: AuthUser, @Query() query: PaginationQueryDto) {
     return this.addressesService.listForUser(current.userId, query);
   }
 
+  @ApiData(AddressResponse)
   @Post()
   add(@CurrentUser() current: AuthUser, @Body() dto: CreateAddressDto) {
     return this.addressesService.addForUser(current.userId, dto);
   }
 
+  @ApiData(AddressResponse)
   @Patch(':id')
   update(
     @CurrentUser() current: AuthUser,

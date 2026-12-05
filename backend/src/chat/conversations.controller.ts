@@ -22,24 +22,38 @@ import {
   SendMessageDto,
   StartConversationDto,
 } from './dto/chat.dto';
+import {
+  ApiCursor,
+  ApiData,
+  ApiPage,
+} from '../common/serialization/api-response.decorators';
+import {
+  ChatMessageResponse,
+  ConversationResponse,
+  ReadReceiptResponse,
+  StartedConversationResponse,
+} from './dto/chat-responses.dto';
 
 @Controller()
 export class ConversationsController {
   constructor(private readonly chat: ChatService) {}
 
   @Roles(UserRole.BUYER)
+  @ApiData(StartedConversationResponse)
   @Post('conversations')
   start(@CurrentUser() current: AuthUser, @Body() dto: StartConversationDto) {
     return this.chat.startShopChat(current, dto);
   }
 
   @Roles(UserRole.BUYER, UserRole.SELLER)
+  @ApiData(ConversationResponse)
   @Post('support/tickets')
   openTicket(@CurrentUser() current: AuthUser, @Body() dto: OpenTicketDto) {
     return this.chat.openTicket(current, dto);
   }
 
   @Roles(UserRole.BUYER, UserRole.SELLER)
+  @ApiData(ConversationResponse)
   @Patch('support/tickets/:id/reopen')
   reopen(
     @CurrentUser() current: AuthUser,
@@ -48,6 +62,7 @@ export class ConversationsController {
     return this.chat.reopen(current, id);
   }
 
+  @ApiPage(ConversationResponse)
   @Get('conversations')
   list(
     @CurrentUser() current: AuthUser,
@@ -56,6 +71,7 @@ export class ConversationsController {
     return this.chat.listMine(current, query);
   }
 
+  @ApiData(ConversationResponse)
   @Get('conversations/:id')
   getOne(
     @CurrentUser() current: AuthUser,
@@ -64,6 +80,7 @@ export class ConversationsController {
     return this.chat.view(current, id);
   }
 
+  @ApiCursor(ChatMessageResponse)
   @Get('conversations/:id/messages')
   messages(
     @CurrentUser() current: AuthUser,
@@ -74,6 +91,7 @@ export class ConversationsController {
   }
 
   // REST twin of the `message:send` socket event, for clients without a socket.
+  @ApiData(ChatMessageResponse)
   @Post('conversations/:id/messages')
   send(
     @CurrentUser() current: AuthUser,
@@ -83,6 +101,7 @@ export class ConversationsController {
     return this.chat.send(current, id, dto.body);
   }
 
+  @ApiData(ReadReceiptResponse)
   @HttpCode(HttpStatus.OK)
   @Patch('conversations/:id/read')
   read(

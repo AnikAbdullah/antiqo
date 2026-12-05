@@ -17,6 +17,14 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { ApiData } from '../common/serialization/api-response.decorators';
+import {
+  AuthTokensResponse,
+  CurrentUserResponse,
+  LoggedOutResponse,
+  PasswordResetResponse,
+} from './dto/auth-responses.dto';
+import { MessageResponse } from '../common/dto/common-responses.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -27,6 +35,7 @@ export class AuthController {
 
   @Public()
   @AuthThrottle()
+  @ApiData(AuthTokensResponse)
   @Post('register')
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
@@ -34,6 +43,7 @@ export class AuthController {
 
   @Public()
   @AuthThrottle()
+  @ApiData(AuthTokensResponse)
   @HttpCode(HttpStatus.OK)
   @Post('login')
   login(@Body() dto: LoginDto) {
@@ -42,6 +52,7 @@ export class AuthController {
 
   @Public()
   @AuthThrottle()
+  @ApiData(AuthTokensResponse)
   @HttpCode(HttpStatus.OK)
   @Post('refresh')
   refresh(@Body() dto: RefreshTokenDto) {
@@ -49,12 +60,14 @@ export class AuthController {
   }
 
   @Public()
+  @ApiData(LoggedOutResponse)
   @HttpCode(HttpStatus.OK)
   @Post('logout')
   logout(@Body() dto: RefreshTokenDto) {
     return this.authService.logout(dto.refreshToken);
   }
 
+  @ApiData(LoggedOutResponse)
   @HttpCode(HttpStatus.OK)
   @Post('logout-all')
   logoutEverywhere(@CurrentUser() current: AuthUser) {
@@ -63,6 +76,7 @@ export class AuthController {
 
   @Public()
   @AuthThrottle()
+  @ApiData(MessageResponse)
   @HttpCode(HttpStatus.OK)
   @Post('password-reset/request')
   requestPasswordReset(@Body() dto: RequestPasswordResetDto) {
@@ -71,12 +85,14 @@ export class AuthController {
 
   @Public()
   @AuthThrottle()
+  @ApiData(PasswordResetResponse)
   @HttpCode(HttpStatus.OK)
   @Post('password-reset/confirm')
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
   }
 
+  @ApiData(CurrentUserResponse)
   @Get('me')
   async me(@CurrentUser() current: AuthUser) {
     const user = await this.usersService.findById(current.userId);

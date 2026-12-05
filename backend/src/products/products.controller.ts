@@ -28,6 +28,20 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { ReorderImagesDto } from './dto/reorder-images.dto';
 import { SearchProductsDto } from './dto/search-products.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import {
+  ApiData,
+  ApiPage,
+} from '../common/serialization/api-response.decorators';
+import {
+  DeletedResponse,
+  RemovedResponse,
+} from '../common/dto/common-responses.dto';
+import {
+  ProductCardResponse,
+  ProductDetailResponse,
+  ProductImageResponse,
+  ProductResponse,
+} from './dto/product-responses.dto';
 
 type FileFilterCallback = (error: Error | null, acceptFile: boolean) => void;
 
@@ -60,24 +74,28 @@ export class ProductsController {
   ) {}
 
   @Roles(UserRole.SELLER)
+  @ApiData(ProductResponse)
   @Post()
   create(@CurrentUser() current: AuthUser, @Body() dto: CreateProductDto) {
     return this.productsService.create(current.userId, dto);
   }
 
   @Public()
+  @ApiPage(ProductCardResponse)
   @Get()
   findAll(@Query() query: SearchProductsDto) {
     return this.search.search(query);
   }
 
   @Public()
+  @ApiData(ProductDetailResponse)
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.findOne(id);
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData(ProductResponse)
   @Patch(':id')
   update(
     @CurrentUser() current: AuthUser,
@@ -88,6 +106,7 @@ export class ProductsController {
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData(DeletedResponse)
   @Delete(':id')
   remove(
     @CurrentUser() current: AuthUser,
@@ -97,18 +116,21 @@ export class ProductsController {
   }
 
   @Roles(UserRole.ADMIN)
+  @ApiData(ProductResponse)
   @Patch(':id/hide')
   hide(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.hide(id);
   }
 
   @Roles(UserRole.ADMIN)
+  @ApiData(ProductResponse)
   @Patch(':id/restore')
   restore(@Param('id', ParseIntPipe) id: number) {
     return this.productsService.restore(id);
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData(ProductImageResponse)
   @Post(':id/images')
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -129,6 +151,7 @@ export class ProductsController {
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData([ProductImageResponse])
   @Patch(':id/images/order')
   reorderImages(
     @CurrentUser() current: AuthUser,
@@ -139,6 +162,7 @@ export class ProductsController {
   }
 
   @Roles(UserRole.SELLER)
+  @ApiData(RemovedResponse)
   @Delete(':id/images/:imageId')
   removeImage(
     @CurrentUser() current: AuthUser,

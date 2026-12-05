@@ -17,6 +17,11 @@ import {
   SupportQueryDto,
   TicketStatusDto,
 } from './dto/chat.dto';
+import {
+  ApiData,
+  ApiPage,
+} from '../common/serialization/api-response.decorators';
+import { ConversationResponse } from './dto/chat-responses.dto';
 
 // The support inbox. Admins read and reply through /conversations/:id.
 @Roles(UserRole.ADMIN)
@@ -24,11 +29,13 @@ import {
 export class AdminSupportController {
   constructor(private readonly chat: ChatService) {}
 
+  @ApiPage(ConversationResponse)
   @Get()
   list(@CurrentUser() current: AuthUser, @Query() query: SupportQueryDto) {
     return this.chat.listSupport(current, query);
   }
 
+  @ApiData(ConversationResponse)
   @Patch(':id/assign')
   assign(
     @CurrentUser() current: AuthUser,
@@ -38,6 +45,7 @@ export class AdminSupportController {
     return this.chat.assign(current, id, dto);
   }
 
+  @ApiData(ConversationResponse)
   @Patch(':id/status')
   status(
     @CurrentUser() current: AuthUser,

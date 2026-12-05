@@ -18,22 +18,31 @@ import { ShopsService } from './shops.service';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { RejectShopDto } from './dto/reject-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
+import { ApiData } from '../common/serialization/api-response.decorators';
+import {
+  ShopClosedResponse,
+  ShopPageResponse,
+  ShopResponse,
+} from './dto/shop-responses.dto';
 
 @Controller('shops')
 export class ShopsController {
   constructor(private readonly shopsService: ShopsService) {}
 
   @RequireVerifiedEmail()
+  @ApiData(ShopResponse)
   @Post('apply')
   apply(@CurrentUser() current: AuthUser, @Body() dto: CreateShopDto) {
     return this.shopsService.apply(current.userId, dto);
   }
 
+  @ApiData(ShopResponse)
   @Get('me')
   getOwn(@CurrentUser() current: AuthUser) {
     return this.shopsService.getOwn(current.userId);
   }
 
+  @ApiData(ShopResponse)
   @Patch('me')
   updateOwn(@CurrentUser() current: AuthUser, @Body() dto: UpdateShopDto) {
     return this.shopsService.updateOwn(current.userId, dto);
@@ -41,24 +50,28 @@ export class ShopsController {
 
   // Closes the shop for good (its products are deleted); apply again to
   // reopen it.
+  @ApiData(ShopClosedResponse)
   @Delete('me')
   close(@CurrentUser() current: AuthUser) {
     return this.shopsService.close(current.userId);
   }
 
   @Roles(UserRole.ADMIN)
+  @ApiData(ShopResponse)
   @Patch(':id/approve')
   approve(@Param('id', ParseIntPipe) id: number) {
     return this.shopsService.approve(id);
   }
 
   @Roles(UserRole.ADMIN)
+  @ApiData(ShopResponse)
   @Patch(':id/reject')
   reject(@Param('id', ParseIntPipe) id: number, @Body() dto: RejectShopDto) {
     return this.shopsService.reject(id, dto.reason);
   }
 
   @Public()
+  @ApiData(ShopPageResponse)
   @Get(':id')
   getPublicShop(@Param('id', ParseIntPipe) id: number) {
     return this.shopsService.getPublicShop(id);
