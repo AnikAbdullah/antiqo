@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { API_PREFIX } from '../../common/api-version';
 import { fromPaisa, toPaisa } from '../../common/utils/money.util';
 import {
   PaymentProvider,
@@ -54,9 +55,9 @@ export class SslcommerzProvider implements PaymentProvider {
       total_amount: fromPaisa(request.amountPaisa),
       currency: 'BDT',
       tran_id: request.tranId,
-      success_url: `${this.apiUrl}/payments/sslcommerz/success`,
-      fail_url: `${this.apiUrl}/payments/sslcommerz/fail`,
-      cancel_url: `${this.apiUrl}/payments/sslcommerz/cancel`,
+      success_url: `${this.apiUrl}${API_PREFIX}/payments/sslcommerz/success`,
+      fail_url: `${this.apiUrl}${API_PREFIX}/payments/sslcommerz/fail`,
+      cancel_url: `${this.apiUrl}${API_PREFIX}/payments/sslcommerz/cancel`,
       cus_name: request.customer.name,
       cus_email: request.customer.email,
       cus_phone: request.customer.phone,

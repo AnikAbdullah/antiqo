@@ -41,22 +41,31 @@ describe('Antiqo API (e2e)', () => {
     expect(body.data.status).toBe('ok');
   });
 
-  it('GET /products is public and paginated', async () => {
-    const res = await request(app.getHttpServer()).get('/products').expect(200);
+  it('routes live under /v1; the unversioned path is gone', async () => {
+    await request(app.getHttpServer()).get('/products').expect(404);
+    await request(app.getHttpServer()).get('/v1/health').expect(404);
+  });
+
+  it('GET /v1/products is public and paginated', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/products')
+      .expect(200);
     const body = res.body as Envelope<unknown[]>;
     expect(Array.isArray(body.data)).toBe(true);
     expect(body.meta).toMatchObject({ page: 1 });
   });
 
   it('protected routes reject a missing token with 401', async () => {
-    const res = await request(app.getHttpServer()).get('/auth/me').expect(401);
+    const res = await request(app.getHttpServer())
+      .get('/v1/auth/me')
+      .expect(401);
     const body = res.body as Envelope<null>;
     expect(body.success).toBe(false);
   });
 
   it('invalid input is rejected with 400 and field messages', async () => {
     const res = await request(app.getHttpServer())
-      .post('/auth/register')
+      .post('/v1/auth/register')
       .send({})
       .expect(400);
     const body = res.body as Envelope<null>;

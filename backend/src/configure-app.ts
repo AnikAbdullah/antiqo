@@ -1,8 +1,13 @@
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import {
+  BadRequestException,
+  ValidationPipe,
+  VersioningType,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
+import { API_VERSION } from './common/api-version';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { accessLog } from './common/middleware/access-log.middleware';
 import { requestId } from './common/middleware/request-id.middleware';
@@ -22,6 +27,11 @@ export function corsOrigins(raw: string | undefined) {
 export function configureApp(app: NestExpressApplication) {
   const config = app.get(ConfigService);
 
+  // /v1/... for every route; / and /health stay unversioned.
+  app.enableVersioning({
+    type: VersioningType.URI,
+    defaultVersion: API_VERSION,
+  });
   app.use(requestId);
   app.use(accessLog);
   app.use(
