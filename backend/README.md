@@ -53,6 +53,7 @@ cp .env.example .env
 | `LOG_FORMAT` | `json` (one object per line) or `text`; default `json` in production, `text` otherwise |
 | `DATABASE_URL` | `postgres://user:pass@localhost:5432/antiqo` |
 | `REDIS_URL` | Redis for the job queue (default `redis://localhost:6379`; `redis://localhost:6380` for the Docker one) |
+| `QUEUE_PREFIX` | prefix for the queue's Redis keys, if several apps share one Redis (default `antiqo`) |
 | `APP_URL` | public URL used in email links (default `http://localhost:3000`) |
 | `CORS_ORIGINS` | comma-separated browser origins allowed to call the API (default `http://localhost:3000,http://localhost:5173`) |
 | `JWT_SECRET` | secret used to sign access tokens; 16+ characters, 32+ in production |
