@@ -26,6 +26,8 @@ const ROLES: Role[] = ['buyer', 'seller', 'admin'];
 const PUBLIC = [
   'GET /',
   'GET /health',
+  'GET /health/ready',
+  'GET /health/live',
   'POST /v1/auth/register',
   'POST /v1/auth/login',
   'POST /v1/auth/refresh',

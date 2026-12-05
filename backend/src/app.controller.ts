@@ -1,11 +1,16 @@
 import { Controller, Get, VERSION_NEUTRAL } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import {
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { AppService } from './app.service';
 import { Public } from './common/decorators/public.decorator';
 import { ApiData } from './common/serialization/api-response.decorators';
-import { HealthResponse } from './health-response.dto';
+import { HealthResponse, LivenessResponse } from './health-response.dto';
 
-// Unversioned: uptime checks and Docker's health check call these.
+// Unversioned: uptime checks, Docker's health check and load balancers call
+// these.
 @ApiTags('Health')
 @Controller({ version: VERSION_NEUTRAL })
 export class AppController {
@@ -18,9 +23,28 @@ export class AppController {
   }
 
   @Public()
+  @ApiOperation({
+    summary: 'Readiness: database and Redis',
+    description:
+      '`ok`, or `degraded` without Redis. 503 with `DATABASE_DOWN` without the database, or `SHUTTING_DOWN` once shutdown has begun. `/health` and `/health/ready` are the same check.',
+  })
   @ApiData(HealthResponse)
-  @Get('health')
-  getHealth() {
-    return this.appService.getHealth();
+  @ApiServiceUnavailableResponse({
+    description: '`DATABASE_DOWN` or `SHUTTING_DOWN`.',
+  })
+  @Get(['health', 'health/ready'])
+  getReadiness() {
+    return this.appService.getReadiness();
+  }
+
+  @Public()
+  @ApiOperation({
+    summary: 'Liveness: the process answers',
+    description: 'Checks nothing else, so a database outage does not fail it.',
+  })
+  @ApiData(LivenessResponse)
+  @Get('health/live')
+  getLiveness() {
+    return this.appService.getLiveness();
   }
 }

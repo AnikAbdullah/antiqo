@@ -1,18 +1,21 @@
-import { ServiceUnavailableException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getDataSourceToken } from '@nestjs/typeorm';
+import { refusal } from '../test/unit/errors';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { QueueHealthService } from './queue/queue-health.service';
+import { ShutdownState } from './shutdown-state';
 
 describe('AppController', () => {
   let appController: AppController;
   let databaseUp: boolean;
   let queueUp: boolean;
+  let shutdown: ShutdownState;
 
   beforeEach(async () => {
     databaseUp = true;
     queueUp = true;
+    shutdown = new ShutdownState();
     const app: TestingModule = await Test.createTestingModule({
       controllers: [AppController],
       providers: [
@@ -26,6 +29,7 @@ describe('AppController', () => {
                 : Promise.reject(new Error('connection refused')),
           },
         },
+        { provide: ShutdownState, useValue: shutdown },
         {
           provide: QueueHealthService,
           useValue: { isUp: () => Promise.resolve(queueUp) },
@@ -40,8 +44,8 @@ describe('AppController', () => {
     expect(appController.getHello()).toContain('Antiqo API is running');
   });
 
-  it('reports health with status, uptime and timestamp', async () => {
-    const health = await appController.getHealth();
+  it('reports readiness with status, uptime and timestamp', async () => {
+    const health = await appController.getReadiness();
     expect(health).toMatchObject({
       status: 'ok',
       database: 'up',
@@ -53,13 +57,26 @@ describe('AppController', () => {
 
   it('is degraded without Redis and down without the database', async () => {
     queueUp = false;
-    await expect(appController.getHealth()).resolves.toMatchObject({
+    await expect(appController.getReadiness()).resolves.toMatchObject({
       status: 'degraded',
       queue: 'down',
     });
     databaseUp = false;
-    await expect(appController.getHealth()).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
+    await expect(refusal(appController.getReadiness())).resolves.toBe(
+      '503 DATABASE_DOWN',
     );
+  });
+
+  it('stops being ready once shutdown begins, while staying alive', async () => {
+    shutdown.begin();
+    await expect(refusal(appController.getReadiness())).resolves.toBe(
+      '503 SHUTTING_DOWN',
+    );
+    expect(appController.getLiveness()).toMatchObject({ status: 'ok' });
+  });
+
+  it('stays alive without the database', () => {
+    databaseUp = false;
+    expect(appController.getLiveness().status).toBe('ok');
   });
 });

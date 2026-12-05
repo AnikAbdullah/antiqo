@@ -3,8 +3,8 @@ import { NextFunction, Request, Response } from 'express';
 import { currentContext, runInContext } from '../logging/request-context';
 
 const logger = new Logger('HTTP');
-// Polled by Docker every 15 s; not worth a line each time.
-const QUIET = new Set(['/health']);
+// Polled by Docker and load balancers; not worth a line each time.
+const QUIET = new Set(['/health', '/health/ready', '/health/live']);
 
 // One line per request when the response is sent:
 //   GET /v1/products?page=2 200 14ms

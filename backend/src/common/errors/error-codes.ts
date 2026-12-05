@@ -124,6 +124,10 @@ export const ERROR_CODES = {
   AI_DISABLED: 'The AI features are turned off on this server.',
   AI_UNAVAILABLE: 'The AI service is busy or not reachable right now.',
   AI_DAILY_LIMIT: 'You have used all your AI requests for today.',
+
+  // Health
+  DATABASE_DOWN: 'The database cannot be reached; this instance is not ready.',
+  SHUTTING_DOWN: 'This instance is shutting down; send traffic elsewhere.',
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

@@ -7,6 +7,7 @@ import { join } from 'path';
 import { AppModule } from './app.module';
 import { loggerFor } from './common/logging/app-logger';
 import { configureApp } from './configure-app';
+import { ShutdownState } from './shutdown-state';
 import { buildSwaggerDocument } from './swagger';
 
 // A stop that takes longer than this is cut short. Docker waits 10 s by
@@ -28,6 +29,7 @@ async function bootstrap() {
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
       new Logger('Shutdown').log(`${signal} received, shutting down.`);
+      app.get(ShutdownState).begin();
       setTimeout(() => {
         new Logger('Shutdown').error('Shutdown took too long; exiting.');
         process.exit(1);

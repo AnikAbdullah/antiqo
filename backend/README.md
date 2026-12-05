@@ -166,7 +166,10 @@ The raw OpenAPI document is at `/api/docs-json`, for generating a client.
 - **Request ids:** every response has an `X-Request-Id` header (a caller's own id is reused if it is sane). The same id is in error bodies, on every log line for that request, in the audit log, and on the background jobs the request queued.
 - **Logs:** one line per request (`GET /v1/products 200 14ms`) plus whatever the services log. Lines written for a request name it, and the user once the token is checked: `[req <id>] [user 7]` as text, `"requestId"` and `"userId"` as JSON. `LOG_FORMAT=json` writes one JSON object per line for a log collector; it is the default when `NODE_ENV=production`, text otherwise. Passwords, tokens, keys and the gateway's store password are replaced with `[redacted]` wherever they appear, and errors are logged as message and stack only, so a database error's parameters never reach the logs.
 
-A public **`GET /health`** endpoint returns `{ status, database, queue, uptime, timestamp }` and needs no token. `status` is `ok`, or `degraded` when Redis is unreachable (the API still answers, but emails and payment expiry wait); without the database it answers `503`.
+Health checks need no token and are not under `/v1`:
+
+- **`GET /health/ready`** (also `GET /health`): readiness, whether to send this instance traffic. Returns `{ status, database, queue, uptime, timestamp }`. `status` is `ok`, or `degraded` when Redis is unreachable (the API still answers, but emails and payment expiry wait). It answers `503` with `DATABASE_DOWN` without the database, and with `SHUTTING_DOWN` from the moment the app receives `SIGTERM` until it stops, so a load balancer stops sending requests while jobs and requests in flight finish.
+- **`GET /health/live`**: liveness, `{ status: 'ok', uptime, timestamp }` while the process answers. It checks nothing else, so a database outage never gets a healthy process restarted.
 
 ## Roles
 

@@ -5,6 +5,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { ShutdownState } from './shutdown-state';
 import { AiModule } from './ai/ai.module';
 import { AddressesModule } from './addresses/addresses.module';
 import { AuditModule } from './audit/audit.module';
@@ -101,6 +102,7 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
   controllers: [AppController],
   providers: [
     AppService,
+    ShutdownState,
     { provide: APP_GUARD, useClass: HttpThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

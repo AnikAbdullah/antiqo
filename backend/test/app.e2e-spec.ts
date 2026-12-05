@@ -1,5 +1,6 @@
 import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
+import { ShutdownState } from './../src/shutdown-state';
 import { buildSwaggerDocument } from './../src/swagger';
 import { startApp, TestApp } from './support/test-app';
 
@@ -38,10 +39,16 @@ describe('Antiqo API (e2e)', () => {
     expect(body.data).toContain('Antiqo API is running');
   });
 
-  it('GET /health reports ok', async () => {
-    const res = await request(app.getHttpServer()).get('/health').expect(200);
-    const body = res.body as Envelope<{ status: string }>;
-    expect(body.data.status).toBe('ok');
+  it('GET /health and /health/ready report ok; /health/live answers', async () => {
+    for (const path of ['/health', '/health/ready']) {
+      const res = await request(app.getHttpServer()).get(path).expect(200);
+      const body = res.body as Envelope<{ status: string; database: string }>;
+      expect(body.data).toMatchObject({ status: 'ok', database: 'up' });
+    }
+    const live = await request(app.getHttpServer())
+      .get('/health/live')
+      .expect(200);
+    expect((live.body as Envelope<{ status: string }>).data.status).toBe('ok');
   });
 
   it('routes live under /v1; the unversioned path is gone', async () => {
@@ -112,5 +119,15 @@ describe('Antiqo API (e2e)', () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  // Last: it leaves the app shutting down.
+  it('stops being ready once shutdown begins, but stays alive', async () => {
+    app.get(ShutdownState).begin();
+    const res = await request(app.getHttpServer())
+      .get('/health/ready')
+      .expect(503);
+    expect((res.body as ErrorBody).code).toBe('SHUTTING_DOWN');
+    await request(app.getHttpServer()).get('/health/live').expect(200);
   });
 });
