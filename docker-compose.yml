@@ -17,6 +17,21 @@ services:
       timeout: 3s
       retries: 20
 
+  # Job queue (BullMQ): emails and payment expiry. Saved to disk so jobs
+  # survive a restart.
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   mailpit:
     image: axllent/mailpit:v1.21
     environment:
@@ -30,12 +45,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       mailpit:
         condition: service_started
     environment:
       NODE_ENV: production
       PORT: "3000"
       DATABASE_URL: postgres://antiqo:antiqo@db:5432/antiqo
+      REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-local-demo-secret-change-me-before-sharing}
       JWT_EXPIRES_IN: 15m
       REFRESH_TOKEN_TTL_DAYS: "7"
@@ -71,7 +89,11 @@ services:
       - "3000:3000"
     volumes:
       - uploads:/app/uploads
+    # Time to finish the jobs and requests in hand on "docker compose stop"
+    # (the API gives up after 15 s).
+    stop_grace_period: 20s
 
 volumes:
   db-data:
+  redis-data:
   uploads:

@@ -36,6 +36,12 @@ class EnvironmentVariables {
   JWT_SECRET: string;
 
   @IsOptional()
+  @Matches(/^rediss?:\/\//, {
+    message: 'REDIS_URL must be a redis:// or rediss:// connection URL',
+  })
+  REDIS_URL?: string;
+
+  @IsOptional()
   @Matches(/^\d+[smhd]$/, {
     message: 'JWT_EXPIRES_IN must look like 15m, 1h or 7d',
   })
