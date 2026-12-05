@@ -41,7 +41,12 @@ const migrationExt = __filename.endsWith('.ts') ? 'ts' : 'js';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+      // The e2e tests set their whole environment themselves.
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
+    }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

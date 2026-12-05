@@ -1,9 +1,7 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
-import { AppModule } from './../src/app.module';
-import { configureApp } from './../src/configure-app';
 import { buildSwaggerDocument } from './../src/swagger';
+import { startApp, TestApp } from './support/test-app';
 
 interface Envelope<T> {
   success: boolean;
@@ -21,20 +19,16 @@ interface ErrorBody {
 }
 
 describe('Antiqo API (e2e)', () => {
+  let t: TestApp;
   let app: NestExpressApplication;
 
   beforeAll(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication<NestExpressApplication>();
-    configureApp(app);
-    await app.init();
+    t = await startApp();
+    app = t.app;
   });
 
   afterAll(async () => {
-    await app.close();
+    await t.close();
   });
 
   it('GET / returns the API description in the envelope', async () => {
