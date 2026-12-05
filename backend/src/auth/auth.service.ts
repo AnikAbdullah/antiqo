@@ -68,7 +68,10 @@ export class AuthService {
       );
     }
 
-    const passwordOk = await argon2.verify(user.passwordHash, dto.password);
+    // An account made through Google or GitHub has no password yet.
+    const passwordOk =
+      user.passwordHash !== null &&
+      (await argon2.verify(user.passwordHash, dto.password));
     if (!passwordOk) {
       throw new UnauthorizedException(
         coded('INVALID_CREDENTIALS', 'Email or password is wrong.'),
@@ -211,7 +214,9 @@ export class AuthService {
     );
   }
 
-  private async startSession(user: User, familyId: string = randomUUID()) {
+  // A new login: a refresh token family and an access token. Also used
+  // once a Google or GitHub sign-in code is exchanged.
+  async startSession(user: User, familyId: string = randomUUID()) {
     const ttlDays = Number(this.config.get('REFRESH_TOKEN_TTL_DAYS') ?? 7);
     const refreshToken = createToken();
     await this.refreshTokens.save(

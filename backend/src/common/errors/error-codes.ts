@@ -38,6 +38,20 @@ export const ERROR_CODES = {
   VERIFICATION_TOKEN_EXPIRED: 'The email verification token has expired.',
   EMAIL_ALREADY_VERIFIED: 'The email is already verified.',
   EMAIL_NOT_VERIFIED: 'Verify your email address before doing this.',
+  PASSWORD_NOT_SET:
+    'The account signs in with Google or GitHub and has no password; set one through the password reset email.',
+  SOCIAL_LOGIN_DISABLED:
+    'Sign-in with this provider is not set up on this server.',
+  SOCIAL_LOGIN_FAILED:
+    'The provider did not confirm the sign-in (cancelled, expired or tampered with); start again.',
+  SOCIAL_EMAIL_UNVERIFIED:
+    'The provider account has no verified email address, which Antiqo needs.',
+  LOGIN_CODE_INVALID: 'The sign-in code is wrong, already used or expired.',
+  PROVIDER_NOT_LINKED: 'That provider is not linked to the account.',
+  PROVIDER_ALREADY_LINKED:
+    'The account is already linked to a different account at that provider.',
+  LAST_SIGN_IN_METHOD:
+    'This is the only way to sign in to the account; set a password or link another provider first.',
   WRONG_PASSWORD: 'The current password is wrong.',
   PASSWORD_UNCHANGED: 'The new password is the same as the current one.',
   ADMIN_NOT_DELETABLE: 'Admin accounts cannot be deleted.',

@@ -20,9 +20,11 @@ export class User {
   @Column({ unique: true })
   email: string;
 
+  // Null for an account made through Google or GitHub until its owner sets
+  // a password (through the password reset email).
   @Exclude()
-  @Column()
-  passwordHash: string;
+  @Column({ type: 'varchar', nullable: true })
+  passwordHash: string | null;
 
   @Column({ type: 'enum', enum: UserRole, default: UserRole.BUYER })
   role: UserRole;

@@ -13,6 +13,8 @@ import { Address } from '../addresses/entities/address.entity';
 import { AiRequest } from '../ai/entities/ai-request.entity';
 import { AssistantConversation } from '../ai/entities/assistant-conversation.entity';
 import { PasswordResetToken } from '../auth/entities/password-reset-token.entity';
+import { LoginCode } from '../auth/entities/login-code.entity';
+import { UserIdentity } from '../auth/entities/user-identity.entity';
 import { CartItem } from '../cart/entities/cart-item.entity';
 import { OfferStatus } from '../common/enums/offer-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
@@ -144,7 +146,8 @@ export class UsersService {
     newPassword: string,
   ) {
     const user = await this.findById(userId);
-    const currentOk = await argon2.verify(user.passwordHash, currentPassword);
+    const passwordHash = this.passwordOf(user);
+    const currentOk = await argon2.verify(passwordHash, currentPassword);
     if (!currentOk) {
       throw new BadRequestException(
         coded('WRONG_PASSWORD', 'Current password is wrong.'),
@@ -256,7 +259,7 @@ export class UsersService {
         coded('ADMIN_NOT_DELETABLE', 'Admin accounts cannot be deleted.'),
       );
     }
-    if (!(await argon2.verify(user.passwordHash, password))) {
+    if (!(await argon2.verify(this.passwordOf(user), password))) {
       throw new BadRequestException(
         coded('WRONG_PASSWORD', 'Password is wrong.'),
       );
@@ -294,6 +297,10 @@ export class UsersService {
       await manager.delete(AiRequest, { userId });
       await manager.delete(PasswordResetToken, { userId });
       await manager.delete(EmailVerificationToken, { userId });
+      // Unlinked, so signing in with the same Google or GitHub account
+      // later makes a fresh account instead of reaching this deleted one.
+      await manager.delete(UserIdentity, { userId });
+      await manager.delete(LoginCode, { userId });
       await manager.update(
         Offer,
         {
@@ -320,5 +327,20 @@ export class UsersService {
         productsRemoved: closed?.productsRemoved ?? 0,
       };
     });
+  }
+
+  // Changing the password or deleting the account asks for the current
+  // password; an account made through Google or GitHub sets one first
+  // (through the password reset email).
+  private passwordOf(user: User): string {
+    if (user.passwordHash === null) {
+      throw new BadRequestException(
+        coded(
+          'PASSWORD_NOT_SET',
+          'Your account signs in with Google or GitHub and has no password yet. Use "forgot password" to set one.',
+        ),
+      );
+    }
+    return user.passwordHash;
   }
 }

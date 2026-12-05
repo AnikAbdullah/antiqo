@@ -26,18 +26,26 @@ describe('validateEnv', () => {
     );
   });
 
-  it('wants the Cloudinary keys together', () => {
+  it('wants a social client id and secret, and the Cloudinary keys, together', () => {
     expect(() =>
       validateEnv({
         ...base,
+        GOOGLE_CLIENT_ID: 'id',
+        GOOGLE_CLIENT_SECRET: 'secret',
         CLOUDINARY_CLOUD_NAME: 'demo',
         CLOUDINARY_API_KEY: 'key',
         CLOUDINARY_API_SECRET: 'secret',
       }),
     ).not.toThrow();
+    expect(() => validateEnv({ ...base, GITHUB_CLIENT_ID: 'id' })).toThrow(
+      /GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET must be set together/,
+    );
     expect(() =>
       validateEnv({ ...base, CLOUDINARY_CLOUD_NAME: 'demo' }),
     ).toThrow(/CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY/);
+    expect(() =>
+      validateEnv({ ...base, OAUTH_REDIRECT_URL: 'example.com/done' }),
+    ).toThrow(/OAUTH_REDIRECT_URL/);
   });
 
   it('requires a 32+ character secret in production', () => {

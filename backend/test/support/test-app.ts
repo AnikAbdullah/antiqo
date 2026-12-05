@@ -4,6 +4,8 @@ import { Server } from 'node:http';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { AI_PROVIDER } from '../../src/ai/providers/ai-provider.interface';
+import { SOCIAL_SETTINGS } from '../../src/auth/social/social-settings';
+import type { SocialSettings } from '../../src/auth/social/social-settings';
 import { configureApp } from '../../src/configure-app';
 import { MailService } from '../../src/mail/mail.service';
 import { PAYMENT_PROVIDER } from '../../src/payments/providers/payment-provider.interface';
@@ -27,7 +29,10 @@ export interface TestApp {
 
 // The real AppModule on a database and job queues of its own. Only the
 // outside world is replaced: email, the payment gateway and the AI vendor.
-export async function startApp(): Promise<TestApp> {
+// Social sign-in is off unless a test passes settings (see fake-oauth.ts).
+export async function startApp(
+  options: { social?: SocialSettings } = {},
+): Promise<TestApp> {
   const template = process.env.E2E_TEMPLATE_DB;
   const database = process.env.E2E_DATABASE;
   const queuePrefix = process.env.QUEUE_PREFIX;
@@ -48,6 +53,8 @@ export async function startApp(): Promise<TestApp> {
     .useValue(gateway)
     .overrideProvider(AI_PROVIDER)
     .useValue(ai)
+    .overrideProvider(SOCIAL_SETTINGS)
+    .useValue(options.social ?? { providers: {}, secureCookies: false })
     .compile();
   // Quiet by default: several tests make things fail on purpose. Set
   // E2E_LOGS=1 to see the server's logs.

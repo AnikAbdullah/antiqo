@@ -99,7 +99,12 @@ describe('Antiqo API (e2e)', () => {
   it('documents a success body and the error body for every route', () => {
     const document = buildSwaggerDocument(app);
     // Gateway redirects are hidden; these answer with a redirect, SSE or text.
-    const noJson = ['/', '/v1/assistant/chat/stream'];
+    const noJson = [
+      '/',
+      '/v1/assistant/chat/stream',
+      '/v1/auth/google',
+      '/v1/auth/github',
+    ];
     const missing: string[] = [];
     for (const [path, item] of Object.entries(document.paths)) {
       for (const [method, operation] of Object.entries(item)) {

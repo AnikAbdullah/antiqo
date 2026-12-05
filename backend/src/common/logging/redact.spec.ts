@@ -14,6 +14,16 @@ describe('redact', () => {
       `Authorization: Bearer ${REDACTED}`,
     );
     expect(redactText(`got ${jwt} back`)).toBe(`got ${REDACTED} back`);
+    expect(
+      redactText(
+        'GET /v1/auth/google/callback?state=s1&code=4/0Ab&scope=x 303',
+      ),
+    ).toBe(
+      `GET /v1/auth/google/callback?state=${REDACTED}&code=${REDACTED}&scope=x 303`,
+    );
+    expect(redactText('error_code=E1 zipcode=1207')).toBe(
+      'error_code=E1 zipcode=1207',
+    );
   });
 
   it('leaves ordinary text alone', () => {

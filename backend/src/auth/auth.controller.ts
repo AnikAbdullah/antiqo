@@ -18,6 +18,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RequestPasswordResetDto } from './dto/request-password-reset.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { SocialAuthService } from './social/social-auth.service';
 import { ApiData } from '../common/serialization/api-response.decorators';
 import {
   AuthTokensResponse,
@@ -33,6 +34,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly usersService: UsersService,
+    private readonly social: SocialAuthService,
   ) {}
 
   @Public()
@@ -97,7 +99,10 @@ export class AuthController {
   @ApiData(CurrentUserResponse)
   @Get('me')
   async me(@CurrentUser() current: AuthUser) {
-    const user = await this.usersService.findById(current.userId);
+    const [user, providers] = await Promise.all([
+      this.usersService.findById(current.userId),
+      this.social.linkedProviders(current.userId),
+    ]);
     return {
       id: user.id,
       name: user.name,
@@ -105,6 +110,8 @@ export class AuthController {
       role: user.role,
       status: user.status,
       emailVerified: user.emailVerified,
+      hasPassword: user.passwordHash !== null,
+      providers,
     };
   }
 }

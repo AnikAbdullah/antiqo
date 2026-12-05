@@ -4,7 +4,7 @@ import { TokenCleanupService } from './token-cleanup.service';
 describe('TokenCleanupService', () => {
   it('deletes tokens that expired over a day ago, of every kind', async () => {
     const cutoffs: Date[] = [];
-    const affected = [2, 0, 5];
+    const affected = [2, 0, 5, 1];
     const dataSource = {
       getRepository: () => ({
         delete: ({ expiresAt }: { expiresAt: FindOperator<Date> }) => {
@@ -20,6 +20,7 @@ describe('TokenCleanupService', () => {
       passwordReset: 2,
       emailVerification: 0,
       refresh: 5,
+      loginCode: 1,
     });
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
     for (const cutoff of cutoffs) {

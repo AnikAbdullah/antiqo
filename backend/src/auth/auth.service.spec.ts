@@ -53,6 +53,16 @@ describe('AuthService', () => {
     await expect(
       refusal(service.login({ email: 'who@example.com', password: 'nope' })),
     ).resolves.toBe('401 INVALID_CREDENTIALS');
+    // An account made with Google or GitHub has no password to match.
+    users.findByEmail.mockResolvedValue({
+      id: 8,
+      email: 'social@example.com',
+      status: UserStatus.ACTIVE,
+      passwordHash: null,
+    });
+    await expect(
+      refusal(service.login({ email: 'social@example.com', password: '' })),
+    ).resolves.toBe('401 INVALID_CREDENTIALS');
   });
 
   it('only says an account is suspended to someone who knows its password', async () => {

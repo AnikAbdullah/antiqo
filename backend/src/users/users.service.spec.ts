@@ -74,4 +74,14 @@ describe('UsersService', () => {
       '400 WRONG_PASSWORD',
     );
   });
+
+  it('sends a Google or GitHub account without a password to password reset', async () => {
+    const { service } = await setup({ passwordHash: null });
+    await expect(
+      refusal(service.changePassword(7, 'anything', 'Password456!')),
+    ).resolves.toBe('400 PASSWORD_NOT_SET');
+    await expect(refusal(service.deleteAccount(7, 'anything'))).resolves.toBe(
+      '400 PASSWORD_NOT_SET',
+    );
+  });
 });

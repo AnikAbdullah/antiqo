@@ -1,6 +1,8 @@
+import { ApiProperty } from '@nestjs/swagger';
 import { Expose, Type } from 'class-transformer';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { UserStatus } from '../../common/enums/user-status.enum';
+import { SocialProvider } from '../social/social-provider.enum';
 
 export class SessionUserResponse {
   @Expose() id: number;
@@ -12,6 +14,12 @@ export class SessionUserResponse {
 
 export class CurrentUserResponse extends SessionUserResponse {
   @Expose() status: UserStatus;
+  /** False for accounts made with Google or GitHub until a password is set (via password reset). */
+  @Expose() hasPassword: boolean;
+  /** Social accounts linked for sign-in. */
+  @ApiProperty({ enum: SocialProvider, isArray: true })
+  @Expose()
+  providers: SocialProvider[];
 }
 
 export class AuthTokensResponse {

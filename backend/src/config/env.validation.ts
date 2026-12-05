@@ -181,6 +181,28 @@ class EnvironmentVariables {
   AI_THROTTLE_LIMIT?: number;
 
   @IsOptional()
+  @IsString()
+  GOOGLE_CLIENT_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  GOOGLE_CLIENT_SECRET?: string;
+
+  @IsOptional()
+  @IsString()
+  GITHUB_CLIENT_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  GITHUB_CLIENT_SECRET?: string;
+
+  @IsOptional()
+  @Matches(/^https?:\/\//, {
+    message: 'OAUTH_REDIRECT_URL must start with http(s)://',
+  })
+  OAUTH_REDIRECT_URL?: string;
+
+  @IsOptional()
   @Matches(/^[A-Za-z0-9_-]+$/, {
     message: 'CLOUDINARY_CLOUD_NAME may only use letters, digits, - and _',
   })
@@ -201,8 +223,10 @@ class EnvironmentVariables {
   CLOUDINARY_FOLDER?: string;
 }
 
-// Settings that only work together: half of a set is almost always a typo.
+// Settings that only work together: half of a pair is almost always a typo.
 const TOGETHER: string[][] = [
+  ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+  ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'],
   ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'],
 ];
 

@@ -8,9 +8,10 @@ export const REDACTED = '[redacted]';
 const SECRET_KEY =
   /pass(word|wd)?|secret|token|authorization|cookie|api[-_]?key|^key$|^parameters$/i;
 
-// The same names as query or form parameters (store_passwd=…, ?key=…).
+// The same names as query or form parameters (store_passwd=…, ?key=…), plus
+// the OAuth callback's code and state (?code=…&state=…).
 const SECRET_PARAM =
-  /\b([\w-]*(?:pass(?:word|wd)?|secret|token|api[-_]?key)|key)=([^&\s"',;]+)/gi;
+  /\b([\w-]*(?:pass(?:word|wd)?|secret|token|api[-_]?key)|key|code|state)=([^&\s"',;]+)/gi;
 const BEARER = /\b(Bearer)\s+[\w.~+/-]+=*/gi;
 // A JWT anywhere in a string (header.payload.signature, base64url).
 const JWT = /\beyJ[\w-]+\.[\w-]+\.[\w-]+/g;
