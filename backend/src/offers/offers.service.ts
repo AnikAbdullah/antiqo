@@ -12,10 +12,10 @@ import { FindOptionsWhere, In, LessThan, Repository } from 'typeorm';
 import { CartItem } from '../cart/entities/cart-item.entity';
 import { pageWindow } from '../common/dto/pagination-query.dto';
 import { OfferStatus } from '../common/enums/offer-status.enum';
-import { ProductStatus } from '../common/enums/product-status.enum';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { fromPaisa, toPaisa } from '../common/utils/money.util';
 import { Product } from '../products/entities/product.entity';
+import { isOnSale, ON_SALE_RELATIONS } from '../products/on-sale';
 import { Shop } from '../shops/entities/shop.entity';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -46,12 +46,12 @@ export class OffersService {
   async submit(buyerId: number, dto: SubmitOfferDto) {
     const product = await this.products.findOne({
       where: { id: dto.productId },
-      relations: { shop: true },
+      relations: ON_SALE_RELATIONS,
     });
     if (!product) {
       throw new NotFoundException('Product not found.');
     }
-    if (product.status !== ProductStatus.ACTIVE) {
+    if (!isOnSale(product, product.shop)) {
       throw new BadRequestException(
         coded('PRODUCT_UNAVAILABLE', 'This product is not available.'),
       );
@@ -204,7 +204,7 @@ export class OffersService {
   async applyToCart(buyerId: number, id: number) {
     const offer = await this.offers.findOne({
       where: { id },
-      relations: { product: true },
+      relations: { product: ON_SALE_RELATIONS },
     });
     if (offer?.status === OfferStatus.ACCEPTED && isOfferExpired(offer)) {
       offer.status = OfferStatus.EXPIRED;
@@ -218,7 +218,7 @@ export class OffersService {
     );
 
     const product = offer.product;
-    if (product.status !== ProductStatus.ACTIVE) {
+    if (!isOnSale(product, product.shop)) {
       throw new BadRequestException(
         coded('PRODUCT_UNAVAILABLE', 'This product is not available.'),
       );

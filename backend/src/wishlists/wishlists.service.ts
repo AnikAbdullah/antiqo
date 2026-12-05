@@ -1,12 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import {
   PaginationQueryDto,
   pageWindow,
 } from '../common/dto/pagination-query.dto';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { Product } from '../products/entities/product.entity';
+import { isOnSale, ON_SALE_RELATIONS } from '../products/on-sale';
 import { Wishlist } from './entities/wishlist.entity';
 
 @Injectable()
@@ -19,10 +20,12 @@ export class WishlistsService {
   ) {}
 
   async add(userId: number, productId: number) {
+    // Only what the public can see; anything else looks missing.
     const product = await this.products.findOne({
-      where: { id: productId, deletedAt: IsNull() },
+      where: { id: productId },
+      relations: ON_SALE_RELATIONS,
     });
-    if (!product) {
+    if (!product || !isOnSale(product, product.shop)) {
       throw new NotFoundException('Product not found.');
     }
     const existing = await this.wishlists.findOne({

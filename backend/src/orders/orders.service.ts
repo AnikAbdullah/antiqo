@@ -19,13 +19,13 @@ import { OfferStatus } from '../common/enums/offer-status.enum';
 import { OrderStatus } from '../common/enums/order-status.enum';
 import { PaymentMethod } from '../common/enums/payment-method.enum';
 import { PaymentStatus } from '../common/enums/payment-status.enum';
-import { ProductStatus } from '../common/enums/product-status.enum';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { fromPaisa, toPaisa } from '../common/utils/money.util';
 import { MailService } from '../mail/mail.service';
 import { Offer } from '../offers/entities/offer.entity';
 import { assertOfferUsable } from '../offers/offer-rules';
 import { Product } from '../products/entities/product.entity';
+import { isOnSale } from '../products/on-sale';
 import { PaymentsService } from '../payments/payments.service';
 import { SettingsService } from '../settings/settings.service';
 import { Shop } from '../shops/entities/shop.entity';
@@ -111,7 +111,12 @@ export class OrdersService {
             'A product in your cart no longer exists.',
           );
         }
-        if (product.status !== ProductStatus.ACTIVE) {
+        // Locked on its own: FOR UPDATE cannot cover an outer join.
+        const shop = await manager.findOneOrFail(Shop, {
+          where: { id: product.shopId },
+          relations: { seller: true },
+        });
+        if (!isOnSale(product, shop)) {
           throw new ConflictException(
             coded(
               'PRODUCT_UNAVAILABLE',

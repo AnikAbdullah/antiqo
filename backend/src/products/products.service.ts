@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { Category } from '../categories/entities/category.entity';
 import { pageWindow } from '../common/dto/pagination-query.dto';
+import { ApprovalStatus } from '../common/enums/approval-status.enum';
 import { ProductStatus } from '../common/enums/product-status.enum';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { openBusiness } from '../orders/open-business';
@@ -43,13 +44,16 @@ export class ProductsService {
 
   async create(sellerId: number, dto: CreateProductDto) {
     const shop = await this.shops.findOne({ where: { sellerId } });
-    if (!shop) {
-      throw new BadRequestException(
-        coded('SHOP_REQUIRED', 'You need a shop before adding products.'),
-      );
-    }
-    if (shop.deletedAt) {
+    if (shop?.deletedAt) {
       throw new ConflictException(coded('SHOP_CLOSED', 'Your shop is closed.'));
+    }
+    if (shop?.approvalStatus !== ApprovalStatus.APPROVED) {
+      throw new BadRequestException(
+        coded(
+          'SHOP_REQUIRED',
+          'Your shop needs to be approved before you add products.',
+        ),
+      );
     }
     const category = await this.categories.findOne({
       where: { id: dto.categoryId },

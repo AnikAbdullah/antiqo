@@ -9,7 +9,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
 import { CursorQueryDto } from '../common/dto/cursor-query.dto';
 import { CommentStatus } from '../common/enums/comment-status.enum';
-import { ProductStatus } from '../common/enums/product-status.enum';
 import { ReportStatus } from '../common/enums/report-status.enum';
 import { UserRole } from '../common/enums/user-role.enum';
 import { AuthUser } from '../common/interfaces/authenticated-request.interface';
@@ -21,6 +20,7 @@ import { plainText } from '../common/utils/plain-text';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Product } from '../products/entities/product.entity';
+import { isOnSale, ON_SALE_RELATIONS } from '../products/on-sale';
 import { Report } from '../reports/entities/report.entity';
 import { CreateCommentDto } from './dto/comment.dto';
 import { ProductComment } from './entities/product-comment.entity';
@@ -101,7 +101,7 @@ export class CommentsService {
 
   async create(user: AuthUser, productId: number, dto: CreateCommentDto) {
     const product = await this.productOrFail(productId);
-    if (product.status !== ProductStatus.ACTIVE) {
+    if (!isOnSale(product, product.shop)) {
       throw new BadRequestException(
         coded('COMMENTS_CLOSED', 'This product is not open for questions.'),
       );
@@ -264,7 +264,7 @@ export class CommentsService {
   private async productOrFail(id: number) {
     const product = await this.products.findOne({
       where: { id },
-      relations: { shop: true },
+      relations: ON_SALE_RELATIONS,
     });
     if (!product) {
       throw new NotFoundException('Product not found.');

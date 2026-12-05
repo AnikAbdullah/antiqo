@@ -6,10 +6,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { OfferStatus } from '../common/enums/offer-status.enum';
-import { ProductStatus } from '../common/enums/product-status.enum';
 import { fromPaisa, toPaisa } from '../common/utils/money.util';
 import { Offer } from '../offers/entities/offer.entity';
 import { Product } from '../products/entities/product.entity';
+import { isOnSale, ON_SALE_RELATIONS } from '../products/on-sale';
 import { CartItem } from './entities/cart-item.entity';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 import { coded } from '../common/errors/error-codes';
@@ -26,15 +26,12 @@ export class CartService {
   async add(buyerId: number, dto: AddCartItemDto) {
     const product = await this.products.findOne({
       where: { id: dto.productId },
+      relations: ON_SALE_RELATIONS,
     });
     if (!product) {
       throw new NotFoundException('Product not found.');
     }
-    if (product.status !== ProductStatus.ACTIVE) {
-      throw new BadRequestException(
-        coded('PRODUCT_UNAVAILABLE', 'This product is not available.'),
-      );
-    }
+    assertOnSale(product);
     await this.assertSingleShop(buyerId, product.shopId);
 
     const existing = await this.cartItems.findOne({
@@ -90,11 +87,12 @@ export class CartService {
   async changeQuantity(buyerId: number, productId: number, quantity: number) {
     const item = await this.cartItems.findOne({
       where: { buyerId, productId },
-      relations: { product: true, offer: true },
+      relations: { product: ON_SALE_RELATIONS, offer: true },
     });
     if (!item) {
       throw new NotFoundException('This product is not in your cart.');
     }
+    assertOnSale(item.product);
     this.assertQuantity(item.product, quantity, item.offer);
     item.quantity = quantity;
     return this.cartItems.save(item);
@@ -136,5 +134,13 @@ export class CartService {
         ),
       );
     }
+  }
+}
+
+function assertOnSale(product: Product) {
+  if (!isOnSale(product, product.shop)) {
+    throw new BadRequestException(
+      coded('PRODUCT_UNAVAILABLE', 'This product is not available.'),
+    );
   }
 }
