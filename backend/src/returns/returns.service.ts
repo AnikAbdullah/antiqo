@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import {
   PaginationQueryDto,
   pageWindow,
@@ -17,15 +17,14 @@ import { OrderStatus } from '../common/enums/order-status.enum';
 import { PaymentMethod } from '../common/enums/payment-method.enum';
 import { PaymentStatus } from '../common/enums/payment-status.enum';
 import { ReturnStatus } from '../common/enums/return-status.enum';
-import { fromPaisa, toPaisa } from '../common/utils/money.util';
+import { toPaisa } from '../common/utils/money.util';
 import { MailService } from '../mail/mail.service';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Order } from '../orders/entities/order.entity';
-import { OrderItem } from '../orders/entities/order-item.entity';
 import { PaymentsService } from '../payments/payments.service';
-import { Product } from '../products/entities/product.entity';
 import { User } from '../users/entities/user.entity';
+import { returnUpdateNotice } from './close-refunded-return';
 import { Return } from './entities/return.entity';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { InspectReturnDto } from './dto/inspect-return.dto';
@@ -45,7 +44,6 @@ export class ReturnsService {
     private readonly orders: Repository<Order>,
     @InjectRepository(User)
     private readonly users: Repository<User>,
-    private readonly dataSource: DataSource,
     private readonly mail: MailService,
     private readonly payments: PaymentsService,
     private readonly notifications: NotificationsService,
@@ -133,111 +131,65 @@ export class ReturnsService {
     return saved;
   }
 
-  // Refunds an inspected return. Online orders are refunded through the
-  // gateway; cash orders get a manual refund record. Either way the money
-  // movement is recorded in the refunds table before the return is closed.
+  // Refunds an inspected return: online orders through the gateway, cash
+  // orders as a manual refund record. PaymentsService records the refund
+  // and, in the same transaction, closes the return (closeRefundedReturn).
+  // Two admins refunding at once get REFUND_EXISTS for the second.
   async recordRefund(id: number, dto: RecordRefundDto) {
     const refundPaisa = toPaisa(dto.amount);
-    const orderId = await this.dataSource.transaction(async (manager) => {
-      const record = await manager.findOne(Return, {
-        where: { id },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!record) {
-        throw new NotFoundException('Return not found.');
-      }
-      if (record.status !== ReturnStatus.INSPECTED) {
-        throw new BadRequestException(
-          coded(
-            'RETURN_STATUS_INVALID',
-            'Refund requires an inspected return.',
-          ),
-        );
-      }
-      const order = await manager.findOne(Order, {
-        where: { id: record.orderId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!order) {
-        throw new NotFoundException('Order not found.');
-      }
-      if (
-        order.paymentStatus !== PaymentStatus.COD_COLLECTED &&
-        order.paymentStatus !== PaymentStatus.PAID
-      ) {
-        throw new BadRequestException(
-          coded(
-            'PAYMENT_STATE_INVALID',
-            order.paymentMethod === PaymentMethod.COD
-              ? 'Refund requires COD to be collected first.'
-              : 'This order has no completed payment to refund.',
-          ),
-        );
-      }
-      const paidPaisa = toPaisa(order.total);
-      if (refundPaisa <= 0) {
-        throw new BadRequestException(
-          coded('REFUND_AMOUNT_INVALID', 'A refund must be more than zero.'),
-        );
-      }
-      if (refundPaisa > paidPaisa) {
-        throw new BadRequestException(
-          coded(
-            'REFUND_AMOUNT_INVALID',
-            `A refund cannot exceed the amount paid (${order.total}).`,
-          ),
-        );
-      }
-      return order.id;
-    });
+    const record = await this.returns.findOne({ where: { id } });
+    if (!record) {
+      throw new NotFoundException('Return not found.');
+    }
+    if (record.status !== ReturnStatus.INSPECTED) {
+      throw new BadRequestException(
+        coded('RETURN_STATUS_INVALID', 'Refund requires an inspected return.'),
+      );
+    }
+    const order = await this.orders.findOne({ where: { id: record.orderId } });
+    if (!order) {
+      throw new NotFoundException('Order not found.');
+    }
+    if (
+      order.paymentStatus !== PaymentStatus.COD_COLLECTED &&
+      order.paymentStatus !== PaymentStatus.PAID
+    ) {
+      throw new BadRequestException(
+        coded(
+          'PAYMENT_STATE_INVALID',
+          order.paymentMethod === PaymentMethod.COD
+            ? 'Refund requires COD to be collected first.'
+            : 'This order has no completed payment to refund.',
+        ),
+      );
+    }
+    if (refundPaisa <= 0) {
+      throw new BadRequestException(
+        coded('REFUND_AMOUNT_INVALID', 'A refund must be more than zero.'),
+      );
+    }
+    if (refundPaisa > toPaisa(order.total)) {
+      throw new BadRequestException(
+        coded(
+          'REFUND_AMOUNT_INVALID',
+          `A refund cannot exceed the amount paid (${order.total}).`,
+        ),
+      );
+    }
 
     // Throws (and leaves a failed refund row) if the gateway refuses.
-    await this.payments.refundOrder(orderId, refundPaisa, `Return #${id}`, id);
+    await this.payments.refundOrder(order.id, refundPaisa, `Return #${id}`, id);
 
-    const saved = await this.dataSource.transaction(async (manager) => {
-      const record = await manager.findOneOrFail(Return, {
-        where: { id },
-        lock: { mode: 'pessimistic_write' },
-      });
-      const order = await manager.findOneOrFail(Order, {
-        where: { id: record.orderId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (record.status !== ReturnStatus.INSPECTED) {
-        throw new ConflictException(
-          coded('ORDER_CHANGED', 'This return was refunded in the meantime.'),
-        );
-      }
-
-      if (record.resaleFit) {
-        const items = await manager.find(OrderItem, {
-          where: { orderId: order.id },
-          order: { productId: 'ASC' },
-        });
-        for (const item of items) {
-          const product = await manager.findOne(Product, {
-            where: { id: item.productId },
-            lock: { mode: 'pessimistic_write' },
-          });
-          if (product) {
-            product.stock += item.quantity;
-            await manager.save(product);
-          }
-        }
-      }
-
-      record.refundAmount = fromPaisa(refundPaisa);
-      record.status = ReturnStatus.REFUNDED;
-      order.paymentStatus = PaymentStatus.REFUNDED;
-      await manager.save(order);
-      return manager.save(record);
-    });
-
+    const saved = await this.returns.findOneOrFail({ where: { id } });
     await this.notifyBuyer(saved.orderId, saved.id, saved.status);
     return saved;
   }
 
-  private async notifyBuyer(orderId: number, returnId: number, status: string) {
+  private async notifyBuyer(
+    orderId: number,
+    returnId: number,
+    status: ReturnStatus,
+  ) {
     const order = await this.orders.findOne({ where: { id: orderId } });
     if (!order) {
       return;
@@ -246,15 +198,9 @@ export class ReturnsService {
     if (buyer) {
       await this.mail.sendReturnUpdate(buyer.email, returnId, status);
     }
-    await this.notifications.notify(order.buyerId, {
-      type: NotificationType.RETURN_UPDATE,
-      title: `Return #${returnId} ${status}`,
-      body:
-        status === 'refunded'
-          ? 'Your refund has been sent.'
-          : 'We have inspected the item you sent back.',
-      link: `/orders/${orderId}`,
-      data: { returnId, orderId, status },
-    });
+    await this.notifications.notify(
+      order.buyerId,
+      returnUpdateNotice(orderId, returnId, status),
+    );
   }
 }

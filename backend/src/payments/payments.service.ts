@@ -41,6 +41,11 @@ import { Order } from '../orders/entities/order.entity';
 import { OrderItem } from '../orders/entities/order-item.entity';
 import { cancelLockedOrder } from '../orders/order-release';
 import { User } from '../users/entities/user.entity';
+import {
+  closeRefundedReturn,
+  returnUpdateNotice,
+} from '../returns/close-refunded-return';
+import { ReturnStatus } from '../common/enums/return-status.enum';
 import { splitEarnings } from './commission';
 import { PaymentsQueryDto, RefundsQueryDto } from './dto/payments-query.dto';
 import { Payment } from './entities/payment.entity';
@@ -614,7 +619,7 @@ export class PaymentsService {
           lock: { mode: 'pessimistic_write' },
         });
         await this.assertReturnNotRefunded(manager, returnId);
-        return manager.save(
+        const refund = await manager.save(
           manager.create(Refund, {
             orderId,
             returnId,
@@ -624,6 +629,10 @@ export class PaymentsService {
             reason,
           }),
         );
+        if (returnId !== null) {
+          await closeRefundedReturn(manager, returnId, amountPaisa);
+        }
+        return refund;
       });
     }
     const payment = await this.payments.findOne({
@@ -656,23 +665,7 @@ export class PaymentsService {
         lock: { mode: 'pessimistic_write' },
       });
       await this.assertReturnNotRefunded(manager, returnId);
-      const inFlight = await manager.find(Refund, {
-        where: {
-          paymentId,
-          status: In([RefundStatus.PENDING, RefundStatus.PROCESSING]),
-        },
-      });
-      const reserved =
-        payment.refundedPaisa +
-        inFlight.reduce((sum, refund) => sum + refund.amountPaisa, 0);
-      if (amountPaisa <= 0 || reserved + amountPaisa > payment.amountPaisa) {
-        throw new BadRequestException(
-          coded(
-            'REFUND_AMOUNT_INVALID',
-            `A refund cannot exceed what is left of the payment (${fromPaisa(payment.amountPaisa - reserved)}).`,
-          ),
-        );
-      }
+      await this.assertRefundFits(manager, payment, amountPaisa);
       if (!payment.bankTranId) {
         throw new ConflictException(
           coded(
@@ -766,8 +759,37 @@ export class PaymentsService {
         order.paymentStatus = PaymentStatus.REFUNDED;
         await manager.save(order);
       }
+      if (refund.returnId !== null) {
+        await closeRefundedReturn(manager, refund.returnId, refund.amountPaisa);
+      }
       return refund;
     });
+  }
+
+  // What is left of a payment after earlier and in-flight refunds; called
+  // with the payment row locked.
+  private async assertRefundFits(
+    manager: EntityManager,
+    payment: Payment,
+    amountPaisa: number,
+  ) {
+    const inFlight = await manager.find(Refund, {
+      where: {
+        paymentId: payment.id,
+        status: In([RefundStatus.PENDING, RefundStatus.PROCESSING]),
+      },
+    });
+    const reserved =
+      payment.refundedPaisa +
+      inFlight.reduce((sum, refund) => sum + refund.amountPaisa, 0);
+    if (amountPaisa <= 0 || reserved + amountPaisa > payment.amountPaisa) {
+      throw new BadRequestException(
+        coded(
+          'REFUND_AMOUNT_INVALID',
+          `A refund cannot exceed what is left of the payment (${fromPaisa(payment.amountPaisa - reserved)}).`,
+        ),
+      );
+    }
   }
 
   // One return gets at most one refund that is not a failed attempt.
@@ -788,6 +810,10 @@ export class PaymentsService {
     }
   }
 
+  // Sends a refused gateway refund again. Checked again first, under the
+  // payment's lock, because things may have moved on since it failed: the
+  // return may have been refunded by a later attempt, or the payment
+  // refunded in other ways.
   async retryRefund(refundId: number) {
     const refund = await this.refunds.findOne({ where: { id: refundId } });
     if (!refund) {
@@ -801,15 +827,47 @@ export class PaymentsService {
         ),
       );
     }
-    const claimed = await this.refunds.update(
-      { id: refundId, status: RefundStatus.FAILED },
-      { status: RefundStatus.PENDING },
-    );
-    if (!claimed.affected) {
-      throw new ConflictException('This refund is already being retried.');
+    const claimed = await this.dataSource.transaction(async (manager) => {
+      const payment = await manager.findOneOrFail(Payment, {
+        where: { id: refund.paymentId as number },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const current = await manager.findOneOrFail(Refund, {
+        where: { id: refundId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (current.status !== RefundStatus.FAILED) {
+        throw new ConflictException('This refund is already being retried.');
+      }
+      await this.assertReturnNotRefunded(manager, current.returnId);
+      await this.assertRefundFits(manager, payment, current.amountPaisa);
+      current.status = RefundStatus.PENDING;
+      return manager.save(current);
+    });
+    const sent = await this.sendRefund(claimed);
+    if (sent.returnId !== null) {
+      await this.notifyReturnRefunded(sent.orderId, sent.returnId);
     }
-    refund.status = RefundStatus.PENDING;
-    return this.sendRefund(refund);
+    return sent;
+  }
+
+  private async notifyReturnRefunded(orderId: number, returnId: number) {
+    const order = await this.orders.findOne({ where: { id: orderId } });
+    if (!order) {
+      return;
+    }
+    const buyer = await this.users.findOne({ where: { id: order.buyerId } });
+    if (buyer) {
+      await this.mail.sendReturnUpdate(
+        buyer.email,
+        returnId,
+        ReturnStatus.REFUNDED,
+      );
+    }
+    await this.notifications.notify(
+      order.buyerId,
+      returnUpdateNotice(orderId, returnId, ReturnStatus.REFUNDED),
+    );
   }
 
   // ---------- reading
