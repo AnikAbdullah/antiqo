@@ -3,8 +3,10 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, In, LessThan, Repository } from 'typeorm';
 import { CartItem } from '../cart/entities/cart-item.entity';
@@ -26,6 +28,8 @@ const ACCEPTANCE_WINDOW_MS = 1000 * 60 * 60 * 48;
 
 @Injectable()
 export class OffersService {
+  private readonly logger = new Logger(OffersService.name);
+
   constructor(
     @InjectRepository(Offer)
     private readonly offers: Repository<Offer>,
@@ -228,6 +232,21 @@ export class OffersService {
     };
   }
 
+  // An accepted offer that was not ordered within the acceptance window
+  // expires, and the buyer is told. Runs every 10 minutes, and also just
+  // before offers are listed so a list is never out of date.
+  @Cron(CronExpression.EVERY_10_MINUTES, {
+    name: 'expire-offers',
+    waitForCompletion: true,
+  })
+  async expireAccepted() {
+    const expired = await this.expireStale({});
+    if (expired > 0) {
+      this.logger.log(`Expired ${expired} accepted offer(s).`);
+    }
+    return expired;
+  }
+
   private async expireStale(scope: FindOptionsWhere<Offer>) {
     const stale = await this.offers.find({
       where: {
@@ -235,14 +254,35 @@ export class OffersService {
         status: OfferStatus.ACCEPTED,
         expiresAt: LessThan(new Date()),
       },
-      select: { id: true },
+      relations: { product: true },
+      take: 200,
     });
-    if (stale.length > 0) {
-      await this.offers.update(
-        { id: In(stale.map((offer) => offer.id)) },
-        { status: OfferStatus.EXPIRED },
-      );
+    if (stale.length === 0) {
+      return 0;
     }
+    // Only offers still accepted change, so an offer used in an order a
+    // moment ago is left alone and nobody is told twice.
+    const result = await this.offers
+      .createQueryBuilder()
+      .update(Offer)
+      .set({ status: OfferStatus.EXPIRED })
+      .where('id IN (:...ids)', { ids: stale.map((offer) => offer.id) })
+      .andWhere('status = :accepted', { accepted: OfferStatus.ACCEPTED })
+      .returning(['id'])
+      .execute();
+    const expired = new Set(
+      (result.raw as Array<{ id: number }>).map((row) => row.id),
+    );
+    for (const offer of stale.filter((o) => expired.has(o.id))) {
+      await this.notifications.notify(offer.buyerId, {
+        type: NotificationType.OFFER_EXPIRED,
+        title: `Your offer on ${offer.product.title} expired`,
+        body: 'It was not ordered within 48 hours. You can make a new offer.',
+        link: `/offers/${offer.id}`,
+        data: { offerId: offer.id, status: OfferStatus.EXPIRED },
+      });
+    }
+    return expired.size;
   }
 
   private async findSellerOffer(sellerId: number, id: number) {

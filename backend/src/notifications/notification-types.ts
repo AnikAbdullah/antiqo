@@ -5,6 +5,7 @@ export const NotificationType = {
   PAYMENT_CONFIRMED: 'payment.confirmed',
   OFFER_NEW: 'offer.new',
   OFFER_ANSWERED: 'offer.answered',
+  OFFER_EXPIRED: 'offer.expired',
   RETURN_REQUESTED: 'return.requested',
   RETURN_UPDATE: 'return.update',
   CHAT_MESSAGE: 'chat.message',

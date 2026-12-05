@@ -67,7 +67,10 @@ export class IdempotencyService {
     await this.keys.delete({ id });
   }
 
-  @Cron(CronExpression.EVERY_HOUR, { name: 'purge-idempotency-keys' })
+  @Cron(CronExpression.EVERY_HOUR, {
+    name: 'purge-idempotency-keys',
+    waitForCompletion: true,
+  })
   async purgeOld() {
     await this.keys.delete({
       createdAt: LessThan(new Date(Date.now() - KEEP_MS)),
