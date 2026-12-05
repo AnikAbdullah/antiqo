@@ -179,7 +179,32 @@ class EnvironmentVariables {
   @IsInt()
   @Min(1)
   AI_THROTTLE_LIMIT?: number;
+
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9_-]+$/, {
+    message: 'CLOUDINARY_CLOUD_NAME may only use letters, digits, - and _',
+  })
+  CLOUDINARY_CLOUD_NAME?: string;
+
+  @IsOptional()
+  @IsString()
+  CLOUDINARY_API_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  CLOUDINARY_API_SECRET?: string;
+
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, {
+    message: 'CLOUDINARY_FOLDER must be a folder path such as antiqo',
+  })
+  CLOUDINARY_FOLDER?: string;
 }
+
+// Settings that only work together: half of a set is almost always a typo.
+const TOGETHER: string[][] = [
+  ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'],
+];
 
 export function validateEnv(config: Record<string, unknown>) {
   const env = plainToInstance(EnvironmentVariables, config, {
@@ -194,6 +219,12 @@ export function validateEnv(config: Record<string, unknown>) {
     env.JWT_SECRET.length < 32
   ) {
     problems.push('JWT_SECRET must be at least 32 characters in production');
+  }
+  for (const keys of TOGETHER) {
+    const set = keys.filter((key) => Boolean(config[key]));
+    if (set.length > 0 && set.length < keys.length) {
+      problems.push(`${keys.join(', ')} must be set together (or not at all)`);
+    }
   }
   if (problems.length > 0) {
     throw new Error(

@@ -33,6 +33,7 @@ import { Payment } from '../../payments/entities/payment.entity';
 import { ProductImage } from '../../products/entities/product-image.entity';
 import { Product } from '../../products/entities/product.entity';
 import { ImageStorageService } from '../../products/image-storage.service';
+import { createImageStore } from '../../products/create-image-store';
 import { Report } from '../../reports/entities/report.entity';
 import { Return } from '../../returns/entities/return.entity';
 import { Review } from '../../reviews/entities/review.entity';
@@ -76,7 +77,9 @@ const ago = (days: number, hours = 0) =>
 // uses the password Password123.
 export async function seedDemo(ds: DataSource, base: BaseSeed) {
   const users = ds.getRepository(User);
-  const photos = new ImageStorageService();
+  const photos = new ImageStorageService(
+    createImageStore((key) => process.env[key]),
+  );
 
   // ------------------------------------------------------------ categories
   const categoryId = new Map<string, number>();

@@ -59,6 +59,8 @@ export const ERROR_CODES = {
   IMAGE_REQUIRED: 'No image was uploaded.',
   IMAGE_LIMIT_REACHED: 'The product already has the most images allowed.',
   IMAGE_ORDER_INVALID: 'The new order must list every image exactly once.',
+  IMAGE_UPLOAD_FAILED:
+    'The image service could not save the image; try again in a moment.',
   CATEGORY_NAME_TAKEN: 'A category with this name or slug already exists.',
   CATEGORY_SLUG_REQUIRED: 'Give the category a slug.',
   CATEGORY_DEPTH: 'Categories are two levels deep.',

@@ -26,6 +26,20 @@ describe('validateEnv', () => {
     );
   });
 
+  it('wants the Cloudinary keys together', () => {
+    expect(() =>
+      validateEnv({
+        ...base,
+        CLOUDINARY_CLOUD_NAME: 'demo',
+        CLOUDINARY_API_KEY: 'key',
+        CLOUDINARY_API_SECRET: 'secret',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      validateEnv({ ...base, CLOUDINARY_CLOUD_NAME: 'demo' }),
+    ).toThrow(/CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY/);
+  });
+
   it('requires a 32+ character secret in production', () => {
     expect(() => validateEnv({ ...base, NODE_ENV: 'production' })).toThrow(
       /at least 32 characters in production/,

@@ -6,15 +6,18 @@ import { ProductStatus } from '../../common/enums/product-status.enum';
 
 export class ProductImageResponse {
   @Expose() id: number;
-  /** Served from /uploads/... */
+  /** A full Cloudinary URL, or /uploads/... on this API when images are stored locally. */
   @Expose() path: string;
+  /** A 400 px version, given the same way as `path`. */
   @Expose() thumbnailPath: string | null;
   @Expose() position: number;
 }
 
 export class PrimaryImageResponse {
   @Expose() id: number;
+  /** A full Cloudinary URL, or /uploads/... on this API when images are stored locally. */
   @Expose() path: string;
+  /** A 400 px version, given the same way as `path`. */
   @Expose() thumbnailPath: string | null;
 }
 
