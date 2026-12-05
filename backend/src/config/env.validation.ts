@@ -42,6 +42,12 @@ class EnvironmentVariables {
   REDIS_URL?: string;
 
   @IsOptional()
+  @Matches(/^[A-Za-z0-9_-]{1,40}$/, {
+    message: 'QUEUE_PREFIX may only use letters, digits, - and _',
+  })
+  QUEUE_PREFIX?: string;
+
+  @IsOptional()
   @Matches(/^\d+[smhd]$/, {
     message: 'JWT_EXPIRES_IN must look like 15m, 1h or 7d',
   })
