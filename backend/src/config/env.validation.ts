@@ -25,6 +25,10 @@ class EnvironmentVariables {
   @Max(65535)
   PORT?: number;
 
+  @IsOptional()
+  @IsIn(['json', 'text'])
+  LOG_FORMAT?: string;
+
   @IsString()
   @Matches(/^postgres(ql)?:\/\//, {
     message: 'DATABASE_URL must be a postgres:// connection URL',

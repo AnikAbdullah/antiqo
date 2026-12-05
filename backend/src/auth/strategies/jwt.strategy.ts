@@ -7,6 +7,7 @@ import { AuthUser } from '../../common/interfaces/authenticated-request.interfac
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { UsersService } from '../../users/users.service';
 import { coded } from '../../common/errors/error-codes';
+import { setCurrentUser } from '../../common/logging/request-context';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -41,6 +42,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         ),
       );
     }
+    // From here on, this request's log lines name the user.
+    setCurrentUser(user.id);
     return {
       userId: user.id,
       role: user.role,

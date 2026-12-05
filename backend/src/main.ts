@@ -1,10 +1,11 @@
 import { Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { SwaggerModule } from '@nestjs/swagger';
 import { join } from 'path';
 import { AppModule } from './app.module';
-import { AppLogger } from './common/logging/app-logger';
+import { loggerFor } from './common/logging/app-logger';
 import { configureApp } from './configure-app';
 import { buildSwaggerDocument } from './swagger';
 
@@ -13,9 +14,12 @@ import { buildSwaggerDocument } from './swagger';
 const SHUTDOWN_TIMEOUT_MS = 15_000;
 
 async function bootstrap() {
+  // Startup lines wait until the logger is chosen from the validated
+  // settings (.env is read while the app is built).
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
-    logger: new AppLogger(),
+    bufferLogs: true,
   });
+  app.useLogger(loggerFor(app.get(ConfigService)));
 
   // On SIGTERM or SIGINT: stop the cron jobs and queue workers (letting the
   // job in hand finish), close sockets and the HTTP server (requests in

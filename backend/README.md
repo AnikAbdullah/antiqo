@@ -50,6 +50,7 @@ cp .env.example .env
 |---|---|
 | `NODE_ENV` | `development` or `production` |
 | `PORT` | HTTP port (default 3000) |
+| `LOG_FORMAT` | `json` (one object per line) or `text`; default `json` in production, `text` otherwise |
 | `DATABASE_URL` | `postgres://user:pass@localhost:5432/antiqo` |
 | `REDIS_URL` | Redis for the job queue (default `redis://localhost:6379`; `redis://localhost:6380` for the Docker one) |
 | `APP_URL` | public URL used in email links (default `http://localhost:3000`) |
@@ -162,7 +163,8 @@ The raw OpenAPI document is at `/api/docs-json`, for generating a client.
 - **Lists:** `page`, `limit` (up to 50) and `sort` (`newest`, the default, or `oldest`) on every list; review queues (pending shops, open reports) default to oldest first. The page is in `data` and `{ total, page, limit }` in `meta`. Product search has its own `sort` (relevance, price, rating).
 - **Feeds:** chat messages and product questions page by cursor instead, so new rows don't shift the pages: `limit` and `before`, where `before` is the `meta.nextBefore` of the previous page (`null` at the end).
 - **Errors:** `{ "success": false, "statusCode": 409, "code": "STOCK_INSUFFICIENT", "message": "...", "path": "/v1/cart", "requestId": "...", "timestamp": "..." }`. `code` is stable and meant for programs; `message` is for people and may change. Validation failures are `VALIDATION_FAILED` with the problems by field in `errors: [{ field, messages }]` (`items.0.quantity` for nested fields). The codes are listed in `src/common/errors/error-codes.ts` and in the Swagger description. Socket acknowledgements use the same codes.
-- **Request ids:** every response has an `X-Request-Id` header (a caller's own id is reused if it is sane). The same id is in error bodies, on every log line for that request (`[req <id>]`), in the audit log, and on the background jobs the request queued.
+- **Request ids:** every response has an `X-Request-Id` header (a caller's own id is reused if it is sane). The same id is in error bodies, on every log line for that request, in the audit log, and on the background jobs the request queued.
+- **Logs:** one line per request (`GET /v1/products 200 14ms`) plus whatever the services log. Lines written for a request name it, and the user once the token is checked: `[req <id>] [user 7]` as text, `"requestId"` and `"userId"` as JSON. `LOG_FORMAT=json` writes one JSON object per line for a log collector; it is the default when `NODE_ENV=production`, text otherwise. Passwords, tokens, keys and the gateway's store password are replaced with `[redacted]` wherever they appear, and errors are logged as message and stack only, so a database error's parameters never reach the logs.
 
 A public **`GET /health`** endpoint returns `{ status, database, queue, uptime, timestamp }` and needs no token. `status` is `ok`, or `degraded` when Redis is unreachable (the API still answers, but emails and payment expiry wait); without the database it answers `503`.
 
