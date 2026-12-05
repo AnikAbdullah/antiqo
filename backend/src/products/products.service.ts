@@ -6,13 +6,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { Category } from '../categories/entities/category.entity';
 import { pageWindow } from '../common/dto/pagination-query.dto';
-import { OrderStatus } from '../common/enums/order-status.enum';
 import { ProductStatus } from '../common/enums/product-status.enum';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
-import { OrderItem } from '../orders/entities/order-item.entity';
+import { openBusiness } from '../orders/open-business';
 import { Shop } from '../shops/entities/shop.entity';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ProductDetailsDto } from './dto/product-details.dto';
@@ -22,6 +21,7 @@ import { ProductImage } from './entities/product-image.entity';
 import { Product } from './entities/product.entity';
 import { ImageStorageService } from './image-storage.service';
 import { ProductSearchService } from './product-search.service';
+import { retireProducts } from './retire-products';
 
 const MAX_IMAGES_PER_PRODUCT = 8;
 
@@ -37,8 +37,6 @@ export class ProductsService {
     @InjectRepository(ProductImage)
     private readonly productImages: Repository<ProductImage>,
     private readonly imageStorage: ImageStorageService,
-    @InjectRepository(OrderItem)
-    private readonly orderItems: Repository<OrderItem>,
     private readonly search: ProductSearchService,
   ) {}
 
@@ -46,6 +44,9 @@ export class ProductsService {
     const shop = await this.shops.findOne({ where: { sellerId } });
     if (!shop) {
       throw new BadRequestException('You need a shop before adding products.');
+    }
+    if (shop.deletedAt) {
+      throw new ConflictException('Your shop is closed.');
     }
     const category = await this.categories.findOne({
       where: { id: dto.categoryId },
@@ -88,7 +89,7 @@ export class ProductsService {
     };
   }
 
-  // A seller's own products in any status, newest first.
+  // A seller's own products in any status (except deleted), newest first.
   async listOwn(
     sellerId: number,
     query: SellerProductsQueryDto,
@@ -101,6 +102,7 @@ export class ProductsService {
     const [items, total] = await this.products.findAndCount({
       where: {
         shopId: shop.id,
+        deletedAt: IsNull(),
         ...(query.status ? { status: query.status } : {}),
       },
       relations: { category: true, images: true },
@@ -138,35 +140,19 @@ export class ProductsService {
     return this.products.save(product);
   }
 
+  // Soft delete: the product disappears for good, but its row and photos stay
+  // so past orders, offers and reports still make sense.
   async remove(sellerId: number, id: number) {
     const product = await this.findOwned(sellerId, id);
-    const liveOrderItem = await this.orderItems.findOne({
-      where: {
-        productId: id,
-        order: {
-          status: In([
-            OrderStatus.PENDING,
-            OrderStatus.CONFIRMED,
-            OrderStatus.SHIPPED,
-          ]),
-        },
-      },
-      relations: { order: true },
+    await this.products.manager.transaction(async (manager) => {
+      const open = await openBusiness(manager, { productIds: [product.id] });
+      if (open.orders > 0) {
+        throw new ConflictException(
+          'Cannot delete a product that is part of active orders.',
+        );
+      }
+      await retireProducts(manager, { ids: [product.id] });
     });
-    if (liveOrderItem) {
-      throw new ConflictException(
-        'Cannot delete a product that is part of active orders.',
-      );
-    }
-    const images = await this.productImages.find({
-      where: { productId: id },
-    });
-    // Photos are removed with the product (ON DELETE CASCADE), then their
-    // files.
-    await this.products.remove(product);
-    await this.imageStorage.remove(
-      images.flatMap((image) => [image.path, image.thumbnailPath]),
-    );
     return { deleted: true };
   }
 
@@ -254,6 +240,9 @@ export class ProductsService {
     if (!product) {
       throw new NotFoundException('Product not found.');
     }
+    if (product.deletedAt) {
+      throw new ConflictException('This product was deleted by its seller.');
+    }
     product.status = status;
     return this.products.save(product);
   }
@@ -267,7 +256,9 @@ export class ProductsService {
   }
 
   private async findOwned(sellerId: number, id: number) {
-    const product = await this.products.findOne({ where: { id } });
+    const product = await this.products.findOne({
+      where: { id, deletedAt: IsNull() },
+    });
     if (!product) {
       throw new NotFoundException('Product not found.');
     }

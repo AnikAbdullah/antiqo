@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { ProductStatus } from '../common/enums/product-status.enum';
 import { slugify } from '../common/utils/slug';
 import { Product } from '../products/entities/product.entity';
@@ -129,7 +129,8 @@ export class CategoriesService {
     if (!category) {
       throw new NotFoundException('Category not found.');
     }
-    const [inUse, children] = await Promise.all([
+    const [inUse, linked, children] = await Promise.all([
+      this.products.count({ where: { categoryId: id, deletedAt: IsNull() } }),
       this.products.count({ where: { categoryId: id } }),
       this.categories.count({ where: { parentId: id } }),
     ]);
@@ -141,6 +142,12 @@ export class CategoriesService {
     if (children > 0) {
       throw new ConflictException(
         `This category still has ${children} subcategory(ies). Move or delete them first.`,
+      );
+    }
+    // Deleted products keep their category for order history.
+    if (linked > 0) {
+      throw new ConflictException(
+        `This category is still linked to ${linked} deleted product(s) kept for order history, so it cannot be removed. Rename it instead.`,
       );
     }
     await this.categories.remove(category);

@@ -10,6 +10,7 @@ import { UserRole } from '../common/enums/user-role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { ProductSearchService } from '../products/product-search.service';
 import { User } from '../users/entities/user.entity';
+import { closeShop } from './close-shop';
 import { Shop } from './entities/shop.entity';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
@@ -24,8 +25,17 @@ export class ShopsService {
     private readonly catalogue: ProductSearchService,
   ) {}
 
+  // A closed shop can be reopened by applying again; it goes back to review.
   async apply(sellerId: number, dto: CreateShopDto) {
     const existing = await this.shops.findOne({ where: { sellerId } });
+    if (existing?.deletedAt) {
+      existing.name = dto.name;
+      existing.description = dto.description ?? existing.description;
+      existing.approvalStatus = ApprovalStatus.PENDING;
+      existing.rejectionReason = null;
+      existing.deletedAt = null;
+      return this.shops.save(existing);
+    }
     if (existing?.approvalStatus === ApprovalStatus.PENDING) {
       throw new ConflictException(
         'Your shop application is still under review.',
@@ -60,6 +70,9 @@ export class ShopsService {
 
   async updateOwn(sellerId: number, dto: UpdateShopDto) {
     const shop = await this.getOwn(sellerId);
+    if (shop.deletedAt) {
+      throw new ConflictException('Your shop is closed.');
+    }
     if (dto.name !== undefined) {
       shop.name = dto.name;
     }
@@ -70,10 +83,7 @@ export class ShopsService {
   }
 
   async approve(id: number) {
-    const shop = await this.shops.findOne({ where: { id } });
-    if (!shop) {
-      throw new NotFoundException('Shop not found.');
-    }
+    const shop = await this.findOpen(id);
     shop.approvalStatus = ApprovalStatus.APPROVED;
     shop.rejectionReason = null;
     await this.shops.save(shop);
@@ -87,10 +97,7 @@ export class ShopsService {
   }
 
   async reject(id: number, reason?: string) {
-    const shop = await this.shops.findOne({ where: { id } });
-    if (!shop) {
-      throw new NotFoundException('Shop not found.');
-    }
+    const shop = await this.findOpen(id);
     shop.approvalStatus = ApprovalStatus.REJECTED;
     shop.rejectionReason = reason?.trim() || null;
     return this.shops.save(shop);
@@ -106,6 +113,7 @@ export class ShopsService {
     });
     if (
       !shop ||
+      shop.deletedAt ||
       shop.approvalStatus !== ApprovalStatus.APPROVED ||
       shop.seller.status !== UserStatus.ACTIVE
     ) {
@@ -118,5 +126,35 @@ export class ShopsService {
       products: products.items,
       productCount: products.total,
     };
+  }
+
+  // The seller closes their shop (or withdraws an application). Products are
+  // soft-deleted; past orders and reviews stay. Applying again reopens it.
+  async close(sellerId: number) {
+    const result = await this.shops.manager.transaction(async (manager) => {
+      const shop = await manager.getRepository(Shop).findOne({
+        where: { sellerId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!shop) {
+        throw new NotFoundException('You do not have a shop yet.');
+      }
+      if (shop.deletedAt) {
+        throw new ConflictException('Your shop is already closed.');
+      }
+      return closeShop(manager, shop);
+    });
+    return { closed: true, ...result };
+  }
+
+  private async findOpen(id: number) {
+    const shop = await this.shops.findOne({ where: { id } });
+    if (!shop) {
+      throw new NotFoundException('Shop not found.');
+    }
+    if (shop.deletedAt) {
+      throw new ConflictException('This shop is closed.');
+    }
+    return shop;
   }
 }

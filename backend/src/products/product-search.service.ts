@@ -46,8 +46,8 @@ export interface SearchOptions {
   match?: 'all' | 'any';
 }
 
-// The public catalogue: only active products from approved shops whose
-// seller is not suspended. PostgreSQL full-text search over title,
+// The public catalogue: only active, undeleted products from open, approved
+// shops whose seller is not suspended. PostgreSQL full-text search over title,
 // description, era and materials, plus trigram matching on the title so a
 // typo still finds the item. Used by GET /products and the AI assistant.
 @Injectable()
@@ -178,6 +178,8 @@ export class ProductSearchService {
       .innerJoin('shop.seller', 'seller')
       .innerJoinAndSelect('p.category', 'category')
       .where('p.status = :active', { active: ProductStatus.ACTIVE })
+      .andWhere('p.deletedAt IS NULL')
+      .andWhere('shop.deletedAt IS NULL')
       .andWhere('shop.approvalStatus = :approved', {
         approved: ApprovalStatus.APPROVED,
       })

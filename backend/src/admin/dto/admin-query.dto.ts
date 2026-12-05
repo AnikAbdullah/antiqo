@@ -1,5 +1,6 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsInt,
   IsOptional,
@@ -20,6 +21,15 @@ class SearchableQueryDto extends PaginationQueryDto {
   @IsString()
   @MaxLength(100)
   q?: string;
+
+  // true lists only deleted users, closed shops or deleted products; by
+  // default they are left out.
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  deleted?: boolean;
 }
 
 export class AdminUsersQueryDto extends SearchableQueryDto {

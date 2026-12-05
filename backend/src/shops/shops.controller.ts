@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -36,6 +37,13 @@ export class ShopsController {
   @Patch('me')
   updateOwn(@CurrentUser() current: AuthUser, @Body() dto: UpdateShopDto) {
     return this.shopsService.updateOwn(current.userId, dto);
+  }
+
+  // Closes the shop for good (its products are deleted); apply again to
+  // reopen it.
+  @Delete('me')
+  close(@CurrentUser() current: AuthUser) {
+    return this.shopsService.close(current.userId);
   }
 
   @Roles(UserRole.ADMIN)

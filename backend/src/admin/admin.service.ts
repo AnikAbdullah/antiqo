@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { Brackets, DataSource, In, ObjectLiteral } from 'typeorm';
+import { Brackets, DataSource, In, IsNull, Not, ObjectLiteral } from 'typeorm';
 import { Conversation } from '../chat/entities/conversation.entity';
 import { pageWindow } from '../common/dto/pagination-query.dto';
 import { ApprovalStatus } from '../common/enums/approval-status.enum';
@@ -59,16 +59,17 @@ export class AdminService {
       openTickets,
       returnsToInspect,
       failedRefunds,
+      deleted,
     ] = await Promise.all([
-      this.countBy(User, 'role'),
-      this.countBy(User, 'status'),
+      this.countBy(User, 'role', true),
+      this.countBy(User, 'status', true),
       this.db
         .getRepository(User)
         .createQueryBuilder('u')
         .where('u.createdAt >= :weekAgo', { weekAgo })
         .getCount(),
-      this.countBy(Shop, 'approvalStatus'),
-      this.countBy(Product, 'status'),
+      this.countBy(Shop, 'approvalStatus', true),
+      this.countBy(Product, 'status', true),
       this.db.getRepository(Product).count({
         where: { status: ProductStatus.ACTIVE, stock: 0 },
       }),
@@ -108,6 +109,13 @@ export class AdminService {
       this.db
         .getRepository(Refund)
         .count({ where: { status: RefundStatus.FAILED } }),
+      Promise.all(
+        [User, Shop, Product].map((entity) =>
+          this.db.getRepository(entity).count({
+            where: { deletedAt: Not(IsNull()) },
+          }),
+        ),
+      ),
     ]);
 
     return {
@@ -118,16 +126,19 @@ export class AdminService {
         admins: roles[UserRole.ADMIN] ?? 0,
         suspended: userStatuses[UserStatus.SUSPENDED] ?? 0,
         joinedLast7Days: newUsers,
+        deleted: deleted[0],
       },
       shops: {
         approved: shops[ApprovalStatus.APPROVED] ?? 0,
         pending: shops[ApprovalStatus.PENDING] ?? 0,
         rejected: shops[ApprovalStatus.REJECTED] ?? 0,
+        closed: deleted[1],
       },
       products: {
         active: products[ProductStatus.ACTIVE] ?? 0,
         hidden: products[ProductStatus.HIDDEN] ?? 0,
         activeOutOfStock: outOfStock,
+        deleted: deleted[2],
       },
       orders: {
         total: sum(orders),
@@ -172,6 +183,7 @@ export class AdminService {
     if (query.status) {
       qb.andWhere('u.status = :status', { status: query.status });
     }
+    qb.andWhere(`u.deletedAt IS ${query.deleted ? 'NOT ' : ''}NULL`);
     const [rows, total] = await qb.skip(skip).take(limit).getManyAndCount();
     const shops = rows.length
       ? await this.db.getRepository(Shop).find({
@@ -188,11 +200,13 @@ export class AdminService {
         status: u.status,
         emailVerified: u.emailVerified,
         createdAt: u.createdAt,
+        deletedAt: u.deletedAt,
         shop: shop
           ? {
               id: shop.id,
               name: shop.name,
               approvalStatus: shop.approvalStatus,
+              closedAt: shop.deletedAt,
             }
           : null,
       };
@@ -219,11 +233,13 @@ export class AdminService {
     if (query.status) {
       qb.andWhere('s.approvalStatus = :status', { status: query.status });
     }
+    qb.andWhere(`s.deletedAt IS ${query.deleted ? 'NOT ' : ''}NULL`);
     const [rows, total] = await qb.skip(skip).take(limit).getManyAndCount();
     const productCounts = await this.countPer(
       Product,
       'shopId',
       rows.map((s) => s.id),
+      { deletedAt: null },
     );
     const items = rows.map((shop) => ({
       ...shop,
@@ -272,6 +288,7 @@ export class AdminService {
   }
 
   // Every product, hidden ones included, with how many open reports it has.
+  // Deleted products are listed only with ?deleted=true.
   async products(query: AdminProductsQueryDto) {
     const { page, limit, skip } = pageWindow(query);
     const qb = this.db
@@ -288,6 +305,7 @@ export class AdminService {
     if (query.status) {
       qb.andWhere('p.status = :status', { status: query.status });
     }
+    qb.andWhere(`p.deletedAt IS ${query.deleted ? 'NOT ' : ''}NULL`);
     if (query.shopId) {
       qb.andWhere('p.shopId = :shopId', { shopId: query.shopId });
     }
@@ -329,7 +347,11 @@ export class AdminService {
       .where(`t.${column} IN (:...ids)`, { ids })
       .groupBy(`t.${column}`);
     for (const [key, value] of Object.entries(where)) {
-      qb.andWhere(`t.${key} = :${key}`, { [key]: value });
+      if (value === null) {
+        qb.andWhere(`t.${key} IS NULL`);
+      } else {
+        qb.andWhere(`t.${key} = :${key}`, { [key]: value });
+      }
     }
     const rows = await qb.getRawMany<{ id: number; count: string }>();
     for (const row of rows) {
@@ -338,17 +360,22 @@ export class AdminService {
     return counts;
   }
 
+  // Rows of `entity` grouped by `column`; `liveOnly` leaves out deleted ones.
   private async countBy<T extends object>(
     entity: new () => T,
     column: string,
+    liveOnly = false,
   ): Promise<Counts> {
-    const rows = await this.db
+    const qb = this.db
       .getRepository(entity)
       .createQueryBuilder('t')
       .select(`t.${column}`, 'key')
       .addSelect('COUNT(*)', 'count')
-      .groupBy(`t.${column}`)
-      .getRawMany<{ key: string; count: string }>();
+      .groupBy(`t.${column}`);
+    if (liveOnly) {
+      qb.where('t.deletedAt IS NULL');
+    }
+    const rows = await qb.getRawMany<{ key: string; count: string }>();
     return Object.fromEntries(rows.map((r) => [r.key, Number(r.count)]));
   }
 }

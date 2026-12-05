@@ -130,7 +130,11 @@ export class ChatService {
       );
     }
     const shop = await this.shops.findOne({ where: { id: shopId } });
-    if (!shop || shop.approvalStatus !== ApprovalStatus.APPROVED) {
+    if (
+      !shop ||
+      shop.deletedAt ||
+      shop.approvalStatus !== ApprovalStatus.APPROVED
+    ) {
       throw new NotFoundException('Shop not found.');
     }
     if (shop.sellerId === user.userId) {
@@ -300,6 +304,7 @@ export class ChatService {
           : 'This ticket is closed.',
       );
     }
+    await this.assertCanReply(conversation, side);
     const body = plainText(rawBody);
     if (!body) {
       throw new BadRequestException('The message is empty.');
@@ -538,6 +543,26 @@ export class ChatService {
       return conversation.shop?.sellerId === user.userId ? 'other' : null;
     }
     return user.role === UserRole.ADMIN ? 'other' : null;
+  }
+
+  // Past messages stay readable, but nobody can write to a closed shop or to
+  // someone who deleted their account.
+  private async assertCanReply(conversation: Conversation, side: Side) {
+    if (
+      conversation.type === ConversationType.SHOP &&
+      conversation.shop?.deletedAt
+    ) {
+      throw new BadRequestException('This shop has closed.');
+    }
+    if (side === 'other') {
+      const requester = await this.users.findOne({
+        select: { id: true, deletedAt: true },
+        where: { id: conversation.requesterId },
+      });
+      if (requester?.deletedAt) {
+        throw new BadRequestException('This person has deleted their account.');
+      }
+    }
   }
 
   private async recipients(conversation: Conversation, from: Side) {

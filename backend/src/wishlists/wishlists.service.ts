@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { Product } from '../products/entities/product.entity';
 import { Wishlist } from './entities/wishlist.entity';
 
@@ -14,7 +14,9 @@ export class WishlistsService {
   ) {}
 
   async add(userId: number, productId: number) {
-    const product = await this.products.findOne({ where: { id: productId } });
+    const product = await this.products.findOne({
+      where: { id: productId, deletedAt: IsNull() },
+    });
     if (!product) {
       throw new NotFoundException('Product not found.');
     }
