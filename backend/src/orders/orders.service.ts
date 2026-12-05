@@ -196,6 +196,7 @@ export class OrdersService {
       // Stock is reserved; the buyer now has until paymentDueAt to pay. If
       // the gateway is down the order stays open and can be paid with
       // POST /orders/:id/pay.
+      await this.payments.scheduleExpiry(placed);
       try {
         const payment = await this.payments.startPayment(buyerId, placed.id);
         return { ...placed, payment };

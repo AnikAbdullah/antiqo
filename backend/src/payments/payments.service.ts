@@ -8,9 +8,11 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Queue } from 'bullmq';
 import {
   DataSource,
   EntityManager,
@@ -31,6 +33,8 @@ import { createToken } from '../common/utils/token.util';
 import { MailService } from '../mail/mail.service';
 import { NotificationType } from '../notifications/notification-types';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PAYMENTS_QUEUE } from '../queue/queues';
+import { withTimeout } from '../queue/with-timeout';
 import { Shop } from '../shops/entities/shop.entity';
 import { Order } from '../orders/entities/order.entity';
 import { OrderItem } from '../orders/entities/order-item.entity';
@@ -48,6 +52,12 @@ import type {
 import { GatewayError } from './providers/sslcommerz.provider';
 
 export type PaymentOutcome = 'paid' | 'failed' | 'cancelled';
+
+// What happened when an overdue order was looked at. 'retry' means the
+// gateway could not be asked whether it was paid.
+export type ExpiryOutcome = 'expired' | 'paid' | 'retry' | 'skipped';
+
+export const EXPIRE_ORDER_JOB = 'expire-order';
 
 export interface CallbackResult {
   outcome: PaymentOutcome;
@@ -83,6 +93,8 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     @InjectRepository(Shop)
     private readonly shops: Repository<Shop>,
+    @InjectQueue(PAYMENTS_QUEUE)
+    private readonly queue: Queue,
     config: ConfigService,
   ) {
     this.expiryMinutes = Number(config.get('PAYMENT_EXPIRY_MINUTES') ?? 30);
@@ -429,9 +441,53 @@ export class PaymentsService {
   // ---------- expiry
 
   // Unpaid online orders are cancelled after PAYMENT_EXPIRY_MINUTES and their
-  // stock released. Before giving up, the gateway is asked once more in case
-  // the buyer paid but never came back to our success page.
-  @Cron(CronExpression.EVERY_MINUTE, { name: 'expire-unpaid-orders' })
+  // stock released. Each order gets a delayed job on the payments queue that
+  // runs when its deadline passes (PaymentsProcessor). Before giving up, the
+  // gateway is asked once more in case the buyer paid but never came back to
+  // our success page.
+  async scheduleExpiry(order: Pick<Order, 'id' | 'paymentDueAt'>) {
+    if (!order.paymentDueAt) {
+      return;
+    }
+    const delay = Math.max(0, order.paymentDueAt.getTime() - Date.now());
+    try {
+      await withTimeout(
+        this.queue.add(
+          EXPIRE_ORDER_JOB,
+          { orderId: order.id },
+          // A second past the deadline; one job per order.
+          { delay: delay + 1000, jobId: `${EXPIRE_ORDER_JOB}-${order.id}` },
+        ),
+        2000,
+      );
+    } catch (error) {
+      // The sweep below still expires it, a few minutes later.
+      this.logger.warn(
+        `Order ${order.id}: could not schedule payment expiry (${(error as Error).message}).`,
+      );
+    }
+  }
+
+  // Run by the delayed job.
+  async expireOrder(orderId: number): Promise<ExpiryOutcome> {
+    const order = await this.orders.findOne({ where: { id: orderId } });
+    if (
+      !order ||
+      order.status !== OrderStatus.AWAITING_PAYMENT ||
+      !order.paymentDueAt ||
+      order.paymentDueAt.getTime() > Date.now()
+    ) {
+      return 'skipped';
+    }
+    return this.expire(order);
+  }
+
+  // A safety net for orders whose job was lost (Redis was down or emptied)
+  // and for orders created before the queue existed, such as seeded ones.
+  @Cron(CronExpression.EVERY_5_MINUTES, {
+    name: 'expire-unpaid-orders',
+    waitForCompletion: true,
+  })
   async expireOverdue() {
     const overdue = await this.orders.find({
       where: {
@@ -443,15 +499,8 @@ export class PaymentsService {
     });
     let expired = 0;
     for (const order of overdue) {
-      if (await this.expireOne(order)) {
+      if ((await this.expire(order)) === 'expired') {
         expired++;
-        await this.notifications.notify(order.buyerId, {
-          type: NotificationType.ORDER_CANCELLED,
-          title: `Order #${order.id} cancelled`,
-          body: 'Payment was not received in time, so the items went back on sale.',
-          link: `/orders/${order.id}`,
-          data: { orderId: order.id, cancelledBy: 'system' },
-        });
       }
     }
     if (expired > 0) {
@@ -460,7 +509,21 @@ export class PaymentsService {
     return expired;
   }
 
-  private async expireOne(order: Order): Promise<boolean> {
+  private async expire(order: Order): Promise<ExpiryOutcome> {
+    const outcome = await this.expireOne(order);
+    if (outcome === 'expired') {
+      await this.notifications.notify(order.buyerId, {
+        type: NotificationType.ORDER_CANCELLED,
+        title: `Order #${order.id} cancelled`,
+        body: 'Payment was not received in time, so the items went back on sale.',
+        link: `/orders/${order.id}`,
+        data: { orderId: order.id, cancelledBy: 'system' },
+      });
+    }
+    return outcome;
+  }
+
+  private async expireOne(order: Order): Promise<ExpiryOutcome> {
     if (this.provider.isConfigured()) {
       const attempts = await this.payments.find({
         where: { orderId: order.id },
@@ -470,7 +533,7 @@ export class PaymentsService {
           const found = await this.provider.findByTranId(attempt.tranId);
           if (found) {
             await this.applyVerified(found, attempt.tranId);
-            return false;
+            return 'paid';
           }
         } catch (error) {
           const overdueMs = Date.now() - (order.paymentDueAt?.getTime() ?? 0);
@@ -478,7 +541,7 @@ export class PaymentsService {
             this.logger.warn(
               `Order ${order.id}: gateway lookup failed (${(error as Error).message}); retrying later.`,
             );
-            return false;
+            return 'retry';
           }
         }
       }
@@ -490,7 +553,7 @@ export class PaymentsService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked || locked.status !== OrderStatus.AWAITING_PAYMENT) {
-        return false;
+        return 'skipped';
       }
       await cancelLockedOrder(manager, locked, 'system');
       await manager.update(
@@ -504,7 +567,7 @@ export class PaymentsService {
           failureReason: 'Not paid in time',
         },
       );
-      return true;
+      return 'expired';
     });
   }
 

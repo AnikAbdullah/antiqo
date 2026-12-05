@@ -8,6 +8,7 @@ import { User } from '../users/entities/user.entity';
 import { AdminPaymentsController } from './admin-payments.controller';
 import { Payment } from './entities/payment.entity';
 import { Refund } from './entities/refund.entity';
+import { PaymentsProcessor } from './payments.processor';
 import { PaymentsService } from './payments.service';
 import { PAYMENT_PROVIDER } from './providers/payment-provider.interface';
 import { SslcommerzProvider } from './providers/sslcommerz.provider';
@@ -21,6 +22,7 @@ import { SslcommerzController } from './sslcommerz.controller';
   controllers: [SslcommerzController, AdminPaymentsController],
   providers: [
     PaymentsService,
+    PaymentsProcessor,
     { provide: PAYMENT_PROVIDER, useClass: SslcommerzProvider },
   ],
   exports: [PaymentsService],
