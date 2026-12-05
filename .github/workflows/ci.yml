@@ -38,12 +38,11 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
+    # The e2e tests set the rest of the app's settings themselves and create
+    # their own databases on this server.
     env:
       DATABASE_URL: postgres://antiqo:antiqo@localhost:5432/antiqo_test
       REDIS_URL: redis://localhost:6379
-      JWT_SECRET: ci-only-secret-not-for-production
-      THROTTLE_LIMIT: "10000"
-      AUTH_THROTTLE_LIMIT: "10000"
     steps:
       - uses: actions/checkout@v4
 
@@ -65,7 +64,7 @@ jobs:
       - name: Unit tests
         run: npm test
 
-      - name: Apply migrations
+      - name: Apply migrations (for the drift check)
         run: npm run migration:run
 
       - name: Check entities match migrations

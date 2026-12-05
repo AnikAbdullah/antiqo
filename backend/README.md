@@ -226,7 +226,7 @@ In-app notifications for new orders, payments, order status changes, offers, ret
 A chat assistant, powered by Google Gemini, that answers questions about the catalogue, the signed-in user's own orders and the store policies.
 
 - **Turning it on:** create an API key in [Google AI Studio](https://aistudio.google.com/apikey) (the free tier is enough) and set `GEMINI_API_KEY`. A Gemini app subscription does not include API access. Without a key, `GET /assistant/status` reports `enabled: false` and the AI endpoints answer `503` "turned off". The rest of the app is unaffected.
-- **Asking:** `POST /assistant/chat` with `{ message, conversationId? }` returns the answer. `POST /assistant/chat/stream` returns the same answer as server-sent events (`start`, `tool`, `delta`, `done`, `error`). Chats are saved, and `GET`/`DELETE /assistant/conversations/:id` read or remove them.
+- **Asking:** `POST /assistant/chat` with `{ message, conversationId? }` returns the answer. `POST /assistant/chat/stream` returns the same answer as server-sent events (`start`, `tool`, `delta`, `done`, and `error` with `{ statusCode, code, message }`). Chats are saved, and `GET`/`DELETE /assistant/conversations/:id` read or remove them.
 - **How it works:** Gemini function calling. `search_products` uses the same catalogue search as `GET /products`. The API sends the conversation and a list of read-only tools: `search_products`, `get_product`, `compare_products`, `list_my_orders`, `get_order_status` and `get_policies`. When the model asks for a tool, the API checks the arguments, runs the tool and sends the result back, for at most 4 rounds and 6 tool calls per answer. The model sits behind an `AiProvider` interface (`ai/providers`), so another vendor would be one new class.
 - **Guardrails:** the tools only read. Order tools use the user id from the token, never one from the model, so another user's order looks like a missing one. A system prompt keeps the assistant on Antiqo topics. Each user gets 50 AI requests per 24 hours (`AI_DAILY_LIMIT`). When Gemini is rate limited, the API answers "busy, try again shortly" with `503`, and failed requests do not count against the limit.
 - **Listing helper for sellers:** `POST /seller/products/ai-draft` with `{ title, condition, notes? }` returns a suggested title, description, tags, era, materials and category (or none when no category fits). Gemini returns JSON that must match a schema, and the API checks it again before returning it.
@@ -312,14 +312,37 @@ A slow run never overlaps the next one. Notifications are not queued: they are o
 | `npm run lint:check` | lint without changing files; fails on any error or warning (used by CI) |
 | `npm run typecheck` | TypeScript type-check without building |
 | `npm test` | unit tests |
-| `npm run test:e2e` | end-to-end tests; needs `DATABASE_URL` pointing at a disposable database, and Redis |
+| `npm run test:e2e` | end-to-end tests; needs PostgreSQL and Redis (see [Tests](#tests)) |
 
 Jest runs with Node's `--experimental-vm-modules` flag because several `@nestjs/*` packages ship as ES modules only; the scripts already pass it.
+
+## Tests
+
+**Unit tests** (`src/**/*.spec.ts`) check each service's business rules with the database mocked: stock, offers, returns, refunds, permissions, chat membership and so on. They need nothing running.
+
+**End-to-end tests** (`test/*.e2e-spec.ts`) start the real app and drive it over HTTP and Socket.IO. They need:
+
+- **PostgreSQL**, reached through `DATABASE_URL`, with a user allowed to create databases. The tests never touch the database named in the URL. Each run migrates a fresh template database (`antiqo_e2e_<run>_template`), every test file works on its own copy, and all of them are dropped at the end. Copies left by a run that was killed are dropped a day later.
+- **Redis**, at `REDIS_URL`. Each test file gets its own queue prefix, and its keys are deleted with its database.
+
+Only `DATABASE_URL` and `REDIS_URL` are read from `.env`; everything else is fixed in `test/support/setup-env.ts`, so your own settings never change the results. Mail, the payment gateway and the AI provider are replaced by fakes (`test/support/`), so no email is sent and no outside service is called. Payment expiry runs through the real delayed queue job.
+
+| Suite | What it covers |
+|---|---|
+| `marketplace` | register, apply for a shop, approval, listing, cart, checkout, payment (online and cash), delivery, return and refund |
+| `access` | every route's 401 and 403, checked against the roles in the API docs; 404s; other users' things stay hidden |
+| `conflicts` | every 409, and that only products on sale can be bought |
+| `payments` | gateway validation, tampered redirects, repeated IPNs, expiry, refunds and retries |
+| `realtime` | two people chatting, outsiders refused, live notifications |
+| `assistant` | the shopping assistant's tools, driven by a scripted AI |
+| `concurrency` | two buyers racing for the last unit, repeated requests, two admins refunding at once |
+
+Set `E2E_LOGS=1` to see the app's logs while the tests run.
 
 ## Docker and CI
 
 - `Dockerfile` builds a production image in stages: compile TypeScript, install production dependencies only, run as the unprivileged `node` user, with a `/health` check. `node` is the main process, so it receives `SIGTERM` and shuts down cleanly. Run the whole stack with `docker compose up --build` from the repository root (see the root README).
-- `.github/workflows/ci.yml` runs on every push to `main` or `v2` and on pull requests: lint, type-check, unit tests, apply migrations to a real PostgreSQL (with Redis alongside), check the entities match the migrations, end-to-end tests, build, and a Docker image build.
+- `.github/workflows/ci.yml` runs on every push to `main` or `v2` and on pull requests: lint, type-check, unit tests, apply migrations to a real PostgreSQL and check the entities match them, end-to-end tests (with Redis alongside), build, and a Docker image build.
 
 ## Project layout
 
