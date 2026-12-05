@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Logger,
   Param,
   ParseIntPipe,
   Post,
@@ -20,6 +21,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import type { AuthUser } from '../common/interfaces/authenticated-request.interface';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { describeError } from '../common/errors/describe-error';
 import { AssistantService } from './assistant.service';
 import { AssistantChatDto, ListingDraftDto } from './dto/ai.dto';
 import { ListingHelperService } from './listing-helper.service';
@@ -47,6 +49,8 @@ const AiThrottle = () =>
 @ApiTags('AI assistant')
 @Controller()
 export class AssistantController {
+  private readonly logger = new Logger(AssistantController.name);
+
   constructor(
     private readonly assistant: AssistantService,
     private readonly listing: ListingHelperService,
@@ -71,7 +75,7 @@ export class AssistantController {
 
   // Same as /assistant/chat but streamed as server-sent events:
   //   start {conversationId} · tool {name,args} · delta {text}
-  //   done {conversationId, message} · error {statusCode, message}
+  //   done {conversationId, message} · error {statusCode, code, message}
   @AiThrottle()
   @Post('assistant/chat/stream')
   async stream(
@@ -99,15 +103,12 @@ export class AssistantController {
       );
       send('done', reply);
     } catch (error) {
-      const status =
-        typeof (error as { getStatus?: () => number }).getStatus === 'function'
-          ? (error as { getStatus: () => number }).getStatus()
-          : 500;
-      send('error', {
-        statusCode: status,
-        message:
-          status === 500 ? 'Something went wrong.' : (error as Error).message,
-      });
+      // The same fields as a REST error body.
+      const { status, code, message } = describeError(error);
+      if (code === 'INTERNAL_ERROR') {
+        this.logger.error(error);
+      }
+      send('error', { statusCode: status, code, message });
     }
     res.end();
   }
