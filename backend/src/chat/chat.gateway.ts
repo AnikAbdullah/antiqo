@@ -46,11 +46,14 @@ export class ChatGateway
   ) {}
 
   afterInit(server: Namespace) {
+    this.auth.checkBeforeConnect(server);
     this.realtime.attach(server);
   }
 
-  async handleConnection(socket: Socket) {
-    const user = await this.auth.authenticate(socket);
+  // Synchronous on purpose: everything a handler needs is in place before
+  // the socket's first event can be read.
+  handleConnection(socket: Socket) {
+    const user = this.auth.userOf(socket);
     if (!user) {
       socket.emit('error', {
         statusCode: 401,
@@ -61,7 +64,7 @@ export class ChatGateway
       return;
     }
     socket.data = { user, joined: new Set<number>() };
-    await socket.join(chatUserRoom(user.userId));
+    void socket.join(chatUserRoom(user.userId));
     this.online.set(user.userId, (this.online.get(user.userId) ?? 0) + 1);
   }
 

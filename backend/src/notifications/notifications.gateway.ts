@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   OnGatewayConnection,
+  OnGatewayInit,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
@@ -15,7 +16,9 @@ export const userRoom = (userId: number) => `user:${userId}`;
 // Push channel only: clients listen for `notification:new` and
 // `notification:unread`; reading and marking go through REST.
 @WebSocketGateway({ namespace: '/notifications' })
-export class NotificationsGateway implements OnGatewayConnection {
+export class NotificationsGateway
+  implements OnGatewayInit, OnGatewayConnection
+{
   private readonly logger = new Logger(NotificationsGateway.name);
 
   @WebSocketServer()
@@ -27,8 +30,12 @@ export class NotificationsGateway implements OnGatewayConnection {
     private readonly notifications: Repository<Notification>,
   ) {}
 
+  afterInit(server: Namespace) {
+    this.auth.checkBeforeConnect(server);
+  }
+
   async handleConnection(socket: Socket) {
-    const user = await this.auth.authenticate(socket);
+    const user = this.auth.userOf(socket);
     if (!user) {
       socket.emit('error', {
         statusCode: 401,
@@ -39,7 +46,9 @@ export class NotificationsGateway implements OnGatewayConnection {
       return;
     }
     socket.data = { user };
-    await socket.join(userRoom(user.userId));
+    // Joined before anything is awaited, so no push sent after the client
+    // connected can miss it.
+    void socket.join(userRoom(user.userId));
     const count = await this.notifications.count({
       where: { userId: user.userId, readAt: IsNull() },
     });

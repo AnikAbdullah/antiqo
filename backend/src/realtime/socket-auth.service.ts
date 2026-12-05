@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Socket } from 'socket.io';
+import { Namespace, Socket } from 'socket.io';
 import type { DefaultEventsMap } from 'socket.io';
 import { Repository } from 'typeorm';
 import { UserStatus } from '../common/enums/user-status.enum';
@@ -33,6 +33,30 @@ export class SocketAuthService {
     @InjectRepository(User)
     private readonly users: Repository<User>,
   ) {}
+
+  // Checks the token in namespace middleware, which runs before the
+  // connection is accepted: the client only sees `connect` once the result
+  // is on socket.data, so an event sent straight after connecting never
+  // meets a socket that is still being checked. A refused socket is let
+  // through without a user; the gateway tells it why (the documented
+  // `error` event) and disconnects it.
+  checkBeforeConnect(server: Namespace) {
+    server.use((socket, next) => {
+      this.authenticate(socket)
+        .then((user) => {
+          if (user) {
+            (socket.data as { user?: SocketUser }).user = user;
+          }
+          next();
+        })
+        .catch(() => next());
+    });
+  }
+
+  // The user checkBeforeConnect found, if any.
+  userOf(socket: Socket): SocketUser | null {
+    return (socket.data as { user?: SocketUser } | undefined)?.user ?? null;
+  }
 
   async authenticate(socket: Socket): Promise<SocketUser | null> {
     const token = this.tokenFrom(socket);
