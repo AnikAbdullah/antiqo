@@ -112,15 +112,25 @@ Both delete all data in the database named by `DATABASE_URL`.
 npm run seed
 ```
 
-Creates demo accounts (password `Password123` for all), an approved shop, two products, and one delivered order:
+Fills the database so every screen has something to show:
 
-| Role | Email |
+- **Six shops and about fifty products** in eight categories (with subcategories), each with a photo, description, era, materials and dimensions. Some are sold out, one was hidden after a report and one was deleted by its seller.
+- **Orders in every status**: awaiting payment, pending (one already paid online and waiting for the seller to confirm), confirmed, shipped, delivered (cash collected or paid online, with commission booked) and cancelled by the buyer or the seller, plus an open return.
+- **Reviews** behind each shop's rating, **comment threads** with seller replies, **chats** between buyers and shops, two **support tickets**, **offers** (pending, accepted, rejected), wishlists, an open and two resolved **reports**, a pending and a rejected shop application, a suspended user and some unread notifications.
+
+Every account uses the password `Password123` and is already email-verified:
+
+| Who | Email |
 |---|---|
-| Admin | `admin@antiqo.test` |
-| Seller | `seller@antiqo.test` |
-| Buyer | `buyer@antiqo.test` |
+| Admins | `admin@antiqo.test`, `support@antiqo.test` |
+| Sellers | `seller@antiqo.test` (Sophie Vintage, furniture), `rafiq@` (clocks and curios), `ayesha@` (lighting), `tanvir@` (ceramics), `maliha@` (glass and jewellery), `farhana@` (textiles) |
+| Buyers | `buyer@antiqo.test` (Ben), `nusrat@`, `arif@`, `sadia@`, `imran@`, `lena@` |
 
-The seeded accounts are already email-verified. The seed is safe to re-run (it skips if the admin already exists).
+All addresses end in `@antiqo.test`. The seed is safe to re-run (it does nothing if the admin already exists).
+
+`SEED_PROFILE=minimal npm run seed` loads only the three original logins, one shop, two products and one delivered order, which is handy for tests.
+
+The product photos are public-domain (CC0) pictures of museum pieces from the Cleveland Museum of Art's Open Access collection, kept in `seed-assets/products/`; see [`seed-assets/CREDITS.md`](seed-assets/CREDITS.md). The listings built on them are made up.
 
 ## Create the first admin
 
@@ -217,22 +227,30 @@ A chat assistant, powered by Google Gemini, that answers questions about the cat
 ## Products, search and categories
 
 - **Product details:** besides title, price, stock and condition, a product has `description`, `era` (free text such as "1960s"), `year`, `materials` (a list, stored lowercase), `dimensions` and `authenticity` notes. Send `null` in `PATCH /products/:id` to clear one.
-- **Photos:** each upload goes to the end of the list. `PATCH /products/:id/images/order` with `{ imageIds }` (every photo, once) sets the order; the first one is the primary photo. Deleting a product deletes its photos and their files.
+- **Photos:** each upload goes to the end of the list. `PATCH /products/:id/images/order` with `{ imageIds }` (every photo, once) sets the order; the first one is the primary photo.
 - **Product page:** `GET /products/:id` returns the details, every photo in order, `primaryImage`, the category with its parent, and the shop with its rating. Hidden products, and products from shops that are not approved or whose seller is suspended, are `404` to the public. Sellers see all of their own products, hidden ones too, at `GET /seller/products?status=`.
 - **Search:** `GET /products?search=` uses PostgreSQL full-text search over the title, description, era and materials (so "lamps" finds "lamp"), plus trigram matching on the title so a typo like "brss lamp" still finds brass lamps. Exact matches rank first. Filters: `categoryId` or `category` (a slug; a parent category includes its subcategories), `shopId`, `condition` (one or several, comma separated), `minPrice`, `maxPrice`, `inStock=true`. `sort` is `relevance` (the default when searching), `newest` (otherwise), `price_asc`, `price_desc` or `rating`. `page` and `limit` (up to 50) page the results. Each result has its primary photo, shop rating and category.
-- **Categories:** two levels. `GET /categories` returns the tree with product counts; `GET /categories/:idOrSlug` returns one with its parent and subcategories. Admins create them with `{ name, slug?, parentId? }` (the slug is made from the name when left out). A category with products or subcategories cannot be deleted (`409`).
+- **Categories:** two levels. `GET /categories` returns the tree with product counts; `GET /categories/:idOrSlug` returns one with its parent and subcategories. Admins create them with `{ name, slug?, parentId? }` (the slug is made from the name when left out). A category with products or subcategories cannot be deleted (`409`), and neither can one still linked to deleted products kept for order history (rename it instead).
 - **Shop ratings:** `ratingAverage` (one decimal, `null` before the first review) and `ratingCount` on every shop, counted from visible reviews and updated when a review is posted, hidden or restored. `GET /shops/:id` returns the shop, its rating and its products.
 
 ## Admin panel and reports
 
 - **Dashboard:** `GET /admin/dashboard` returns user, shop, product and order counts (orders by status), sales (delivered order value, commission earned, money collected online) and what needs attention (pending shops, open reports, open support tickets, returns to inspect, failed refunds).
-- **Lists:** `GET /admin/users` (`q` name or email, `role`, `status`), `GET /admin/shops` (`q`, `status`; `?status=pending` is the application queue, oldest first), `GET /admin/orders` (`status`, `paymentStatus`, `shopId`, `buyerId`) and `GET /admin/products` (`q`, `status`, `shopId`, `categoryId`; hidden products included, with open report counts). All take `page` and `limit`. Payments and refunds are at `GET /admin/payments` and `GET /admin/refunds`.
+- **Lists:** `GET /admin/users` (`q` name or email, `role`, `status`), `GET /admin/shops` (`q`, `status`; `?status=pending` is the application queue, oldest first), `GET /admin/orders` (`status`, `paymentStatus`, `shopId`, `buyerId`) and `GET /admin/products` (`q`, `status`, `shopId`, `categoryId`; hidden products included, with open report counts). Deleted users, closed shops and deleted products are left out unless you add `deleted=true`, which lists only them. All take `page` and `limit`. Payments and refunds are at `GET /admin/payments` and `GET /admin/refunds`.
 - **Reports:** anyone signed in can report a listing (`POST /reports` with `{ productId, reason }`) or a comment (`POST /comments/:id/report`), once per item while the report is open. Admins are notified and work from `GET /admin/reports?status=&type=product|comment&productId=`, open reports oldest first. `PATCH /admin/reports/:id/resolve` with `{ outcome, note? }` decides:
   - `dismissed`: nothing changes.
   - `content_hidden`: the listing (or comment) is hidden and its seller (or author) is told why.
   - `user_suspended`: it is hidden and the seller (or author) is suspended and signed out everywhere. Admin accounts cannot be suspended this way.
 
   Every open report about the same item is closed with the same outcome, in one transaction, and each reporter is notified.
+
+## Deleting accounts, shops and products
+
+Nothing that order history points at is ever removed. Users, shops and products are **soft-deleted** (a `deletedAt` timestamp), and every foreign key has an explicit delete rule: `RESTRICT` where history points at them (orders, order items, reviews, messages, comments, offers, reports) so a raw `DELETE` fails, and `CASCADE` for rows that only belong to their parent (tokens, addresses, cart, wishlist, order items, returns).
+
+- **Delete a product:** `DELETE /products/:id` (the seller). Refused (`409`) while the product is in an order that is not delivered or cancelled. Otherwise it is hidden for good, taken out of every cart and wishlist, and any offer on it that was not yet used expires. Its photos stay, because past orders still show them.
+- **Close a shop:** `DELETE /shops/me` (the seller). Refused (`409`) while the shop has orders in progress or open returns. Otherwise every product is deleted as above and the shop disappears from the catalogue; nobody can start a chat with it or message it, but old messages and orders stay. `POST /shops/apply` reopens it for review.
+- **Delete an account:** `DELETE /users/me` with `{ password }`. Refused (`409`) while the person has orders in progress or open returns, as a buyer or in their shop. Otherwise, in one transaction: their shop closes, their addresses, cart, wishlist, notifications, assistant chats and tokens are deleted, open offers expire, the name becomes "Deleted user" and the email is replaced, and every session ends. Orders, reviews, comments and messages stay. The email can be used to register again. Admin accounts cannot be deleted this way.
 
 ## Key flows
 
@@ -259,7 +277,7 @@ A chat assistant, powered by Google Gemini, that answers questions about the cat
 | `npm run start:dev` | run in watch mode |
 | `npm run build` | compile to `dist/` |
 | `npm run start:prod` | run the compiled build |
-| `npm run seed` | apply migrations, then load demo data |
+| `npm run seed` | apply migrations, then load demo data (`SEED_PROFILE=minimal` for the small set) |
 | `npm run create-admin -- --email ...` | create the first admin, or promote an existing account |
 | `npm run migration:run` / `migration:revert` | apply or undo migrations |
 | `npm run db:reset` | rebuild the database and load demo data (deletes all data) |
@@ -289,5 +307,6 @@ src/
   wishlists/ reviews/ reports/ returns/   trust & post-sale
   mail/ settings/ audit/         admin & infrastructure
   common/                        enums, guards, decorators, interceptors, filters, middleware
-  database/                      data source, migrations, seed, create-admin
+  database/                      data source, migrations, seed (demo/ holds the demo catalogue), create-admin
+seed-assets/                     photos used by the demo seed, with CREDITS.md
 ```

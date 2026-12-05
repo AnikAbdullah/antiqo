@@ -39,6 +39,7 @@ Antiqo lets buyers browse a curated catalogue of vintage items, negotiate prices
 - **Notifications** — in-app notifications for orders, payments, offers, returns, chat, tickets and comments, stored and pushed live.
 - **AI shopping assistant** — ask in plain language ("a brass lamp under ৳3000 in good condition", "where is my last order?"). Gemini answers using read-only tools over the real catalogue and only your own orders, streamed as it writes. Sellers also get an AI listing helper. Without a Gemini API key the AI features switch off cleanly.
 - **Trust & post-sale** — wishlists, purchase-verified reviews, and returns with admin inspection and refunds (through the gateway for online orders, recorded as manual for cash), restocking resale-fit items. Listings and comments can be reported once per person; an admin dismisses a report, takes the item down, or also suspends the seller or author, and everyone involved is notified.
+- **Deleting without losing history** — sellers delete products and close shops, and anyone can delete their account (password confirmed). Rows are soft-deleted so past orders, reviews and messages still make sense; a deleted account's personal details are wiped. It is refused while orders or returns are unfinished, and every foreign key has an explicit delete rule so a raw `DELETE` cannot break history.
 - **Admin panel API** — a dashboard of counts (users, shops, products, orders by status, sales, and what needs attention) and paged, filterable lists of users, shop applications, orders, products, reports, payments and refunds.
 
 ## Roles
@@ -53,7 +54,7 @@ Needs only Docker. From the repository root:
 docker compose up --build
 ```
 
-This builds the API, starts PostgreSQL and a local email inbox, applies the database migrations and loads the demo data.
+This builds the API, starts PostgreSQL and a local email inbox, applies the database migrations and loads the demo data: six shops, about fifty vintage products with photos, and a history of orders in every status, reviews, comment threads, chats, support tickets, offers, a return and reports to explore.
 
 | What | Where |
 |---|---|
@@ -73,12 +74,12 @@ cd backend
 npm install
 cp .env.example .env     # fill in DATABASE_URL, JWT_SECRET, and (optional) mail settings
 npm run start:dev        # applies migrations, API on http://localhost:3000
-npm run seed             # optional: demo accounts + sample shop, products and order
+npm run seed             # optional: demo shops, products with photos, orders, chats…
 ```
 
 - **API docs (Swagger):** http://localhost:3000/api/docs — `POST /auth/login`, then **Authorize** with the `accessToken`.
 - **Health check:** http://localhost:3000/health (no token).
-- **Seeded logins** (password `Password123`, already email-verified): `admin@antiqo.test`, `seller@antiqo.test`, `buyer@antiqo.test`.
+- **Seeded logins** (password `Password123`, already email-verified): `admin@antiqo.test`, `seller@antiqo.test`, `buyer@antiqo.test`, and more listed in [Seed demo data](backend/README.md#5-seed-demo-data).
 - New accounts must verify their email before checkout or applying for a shop. For local email, run `docker compose up -d mailpit` and point `MAIL_HOST`/`MAIL_PORT` at `localhost:1025`; the inbox is at http://localhost:8025.
 
 To try the AI assistant, add a free Google AI Studio API key as `GEMINI_API_KEY` in the same place. See [AI shopping assistant](backend/README.md#ai-shopping-assistant-gemini).
